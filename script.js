@@ -45,12 +45,16 @@ const VISION = [
     d: " Improved understanding: Students move from rote learning to conceptual understanding and reasoning.\n\n Higher engagement: Interactive lessons raise interest, participation, and curiosity in mathematics.\n\n Reduced fear of maths: Visual and playful exploration makes the subject less intimidating.\n\n Multiplier effect: Each trained teacher reaches hundreds of students and can mentor colleagues, so the impact spreads across schools.\n\n Long-term outcomes: Stronger problem-solving, analytical, and digital skills that prepare students for higher studies."
   }
 ];
-/* GeoGebra Manual PDFs: ONE manual card per class (Classes 6, 8, 9). Class 7 has one per TERM (shown only after a term is selected).
+/* GeoGebra Manual PDFs: ONE manual card per class/term. Class 6 & 7 have one per TERM (shown after a term is selected).
    List the available PDF files for each class/term. Left empty = the Manual card shows "PDF not added yet". */
 const MANUALS = {
-  6: [
-    { title: "6th Standard Manual", url: "manuals/6th Standard Manual.pdf" },
-  ],
+  6: {
+    1: [
+      { title: "6th Standard Manual", url: "manuals/6th Standard Manual.pdf" }
+    ],
+    2: [],
+    3: []
+  },
   7: {
     1: [
       { title: "Manual Class 7 Term 1", url: "manuals/Manual Class7 Term 1.pdf" }
@@ -69,71 +73,940 @@ const MANUALS = {
     { title: "Algebra 8th Std", url: "manuals/Algebra_8th Std.pdf" }
   ],
   9: [
-    {title:"Algebra 9th Std",url:"manuals/9th Algebra Manual.pdf"}
+    { title: "Algebra 9th Std", url: "manuals/9th Algebra Manual.pdf" }
   ]
 };
-/* Chapters: one row per chapter. demo = link of the GeoGebra demo video (opens when "GeoGebra Demo Video" is clicked).
-   image = picture on the chapter card (put pictures in the src folder, e.g. image: "src/cards/chapter1.jpg"; change the path to change the picture);
-   added = "YYYY-MM-DD"; term only for Class 7. */
+/* Term / syllabus navigation options per class (Class 6 & 7 have 3 terms; Class 8 uses Full Syllabus; Class 9 shows chapters directly). */
+const TERM_OPTIONS = {
+  6: [
+    { id: 1, label: "Term 1" },
+    { id: 2, label: "Term 2" },
+    { id: 3, label: "Term 3" }
+  ],
+  7: [
+    { id: 1, label: "Term 1" },
+    { id: 2, label: "Term 2" },
+    { id: 3, label: "Term 3" }
+  ],
+  8: [
+    { id: "full", label: "Full Syllabus" }
+  ]
+};
+/* Video difficulty levels available inside each chapter card. */
+const VIDEO_LEVELS = [
+  { key: "low", label: "Low Level" },
+  { key: "medium", label: "Medium Level" },
+  { key: "high", label: "High Level" }
+];
+/* Special back-matter / reference entries from the syllabus spreadsheet (kept distinct from numbered teaching chapters). */
+const REFERENCE_SECTIONS = {
+  "6-3": [
+    {
+      "title": "Answers",
+      "pages": "85-88"
+    },
+    {
+      "title": "Mathematical Terms",
+      "pages": "89"
+    }
+  ],
+  "7-2": [
+    {
+      "title": "Answers",
+      "pages": "100-106"
+    },
+    {
+      "title": "Glossary",
+      "pages": "107"
+    }
+  ]
+};
+/* Chapters sourced from Mathematics_Syllabus_6th_to_8th.xlsx (plus preserved Class 9 chapters).
+   To add or update a video for any level, set levels.low, levels.medium, or levels.high to:
+   - null (not added yet)
+   - a file path string, e.g. "src/Videos/..."
+   - an object { title: "...", url: "src/Videos/..." }
+   - an array of strings or { title, url } objects */
 const LESSONS = [
-  { cls: 6, no: 1, title: "Algebraic Properties", topic: "Number System", image: "src/cards/number-system.svg", desc: "Properties and rules used in algebra", duration: "", demo: "src/Videos/Class_6/Class_6_Video1.mp4", added: "" },
-  { cls: 6, no: 2, title: "Number Pattern Detection", topic: "Algebra", image: "src/cards/algebra.svg", desc: "Finding and understanding patterns in numbers", duration: "", demo: "src/Videos/Class_6/Class_6_Video2.mp4", added: "" },
-  { cls: 6, no: 3, title: "Length of the shapes", topic: "Geometry", image: "src/cards/geometry.svg", desc: "Finding the length and measurements of shapes", duration: "", demo: "src/Videos/Class_6/Class_6_Video3.mp4", added: "" },
-  { cls: 6, no: 4, title: "Shape Pattern Detection", topic: "Mensuration", image: "src/cards/mensuration.svg", desc: "Finding and understanding patterns in shapes", duration: "", demo: "src/Videos/Class_6/Class_6_Video4.mp4", added: "" },
-  
-  { cls: 7, term: 1, no: 1, title: "Exploring Expressions, Distributive Property and Consecutive Numbers", topic: "Number System", image: "src/cards/number-system.svg", desc: "Numbers	Understanding algebraic expressions, distribution, and number sequences", duration: "", demo: "/src/Videos/Class_7_Term1/Class_7_Term1_Video1.mp4", added: "" },
-  { cls: 7, term: 1, no: 2, title: "Adding Algebraic Expressions and Solving Equations ", topic: "Geometry", image: "src/cards/geometry.svg", desc: "Adding expressions and finding unknown values", duration: "", demo: "/src/Videos/Class_7_Term1/Class_7_Term1_Video2_new.mp4", added: "" },
-  
-  { cls: 7, term: 2, no: 1, title: "Numbers in exponential form", topic: "Algebra", image: "src/cards/algebra.svg", desc: "Writing and understanding numbers using powers", duration: "", demo: "/src/Videos/Class_7_Term2/Chapter_1/Class_7_term2_chapter_1-video.mp4", added: "" },
-  { cls: 7, term: 2, no: 2, title: "Laws of exponents", topic: "Geometry", image: "src/cards/geometry.svg", desc: "Basic rules for working with exponents", duration: "", demo: [
-    "src/Videos/Class_7_Term2/Chapter_2/Class_7_Term2_Chapter_2_Video1.mp4",
-    "src/Videos/Class_7_Term2/Chapter_2/Class_7_Term2_chapter_2 _video2.mp4"
-  ], added: "" },
-  { cls: 7, term: 2, no: 3, title: "Unit digit of a Number in exponential form", topic: "Geometry", image: "src/cards/geometry.svg", desc: "Finding the last digit of powers", duration: "", demo: "/src/Videos/Class_7_Term2/Chapter_3/class_7_term_2_chapter_3_video.mp4", added: "" },
-  { cls: 7, term: 3, no: 1, title: "Geometric Representation of the identity", topic: "Algebra", image: "src/cards/algebra.svg", desc: "Understanding algebraic identities using shapes", duration: "", demo: "src/Videos/Class_7_Term3/class-7-Term-3-video-1.mp4", added: "" },
-  { cls: 7, term: 3, no: 2, title: "Factorisation Using Identities", topic: "Statistics", image: "src/cards/statistics.svg", desc: "Factoring expressions using algebraic identities", duration: "", demo: "src/Videos/Class_7_Term3/class-7-Term-3-video-2.mp4", added: "" },
-  { cls: 7, term: 3, no: 3, title: "Graphical representation of Inequation", topic: "Statistics", image: "src/cards/statistics.svg", desc: "Showing inequalities using graphs", duration: "", demo: "src/Videos/Class_7_Term3/class-7-Term-3-video-3.mp4", added: "" },
-  { cls: 7, term: 3, no: 4, title: "Simple Linear Inequation on a Number Line", topic: "Statistics", image: "src/cards/statistics.svg", desc: "Representing inequalities on a number line", duration: "", demo: "src/Videos/Class_7_Term3/class-7-Term-3-video-4.mp4", added: "" },
-  { cls: 7, term: 3, no: 5, title: "Proving Algebraic Difference Identities", topic: "Statistics", image: "src/cards/statistics.svg", desc: "Verifying algebraic identities involving differences", duration: "", demo: "src/Videos/Class_7_Term3/class-7-Term-3-video-5.mp4", added: "" },
-  
- 
- 
-  { cls: 8, no: 1, title: "Solving a Simple Linear Equation ", topic: "Algebra", image: "src/cards/algebra.svg", desc: "Finding the unknown in a linear equation", duration: "", demo: "/src/Videos/Class_8/class_8_video_1.mp4", added: "" },
-  { cls: 8, no: 2, title: "Graphing Linear Equations", topic: "Geometry", image: "src/cards/geometry.svg", desc: "Multiplying single algebraic terms", duration: "", demo: "/src/Videos/Class_8/class_8_video_2.mp4", added: "" },
-  { cls: 8, no: 3, title: "Expansion of (x + a)³", topic: "Mensuration", image: "src/cards/mensuration.svg", desc: "Expanding the cube of a binomial", duration: "", demo: "/src/Videos/Class_8/class_8_video_3.mp4", added: "" },
-  { cls: 8, no: 4, title: "Product of Monomials", topic: "Algebra", image: "src/cards/algebra.svg", desc: "Drawing linear equations on a graph", duration: "", demo: "/src/Videos/Class_8/class_8_video_4.mp4", added: "" },
-  { cls: 8, no: 5, title: "Product of a Monomial by a Polynomial", topic: "Algebra", image: "src/cards/algebra.svg", desc: "Multiplying a single term by a polynomial", duration: "", demo: "/src/Videos/Class_8/class_8_video_5.mp4", added: "" },
- 
-  { cls: 9, no: 1, title: "Remainder Theorem", topic: "Geometry", image: "src/cards/geometry.svg", desc: "Finding remainders when dividing polynomials", duration: "", demo: "/src/Videos/Class_9/class_9_video_5.mp4", added: "" },
-  { cls: 9, no: 2, title: "Factorisation", topic: "Geometry", image: "src/cards/geometry.svg", desc: "Breaking expressions into simpler factors", duration: "", demo: "/src/Videos/Class_9/class_9_video_4.mp4", added: "" },
-  { cls: 9, no: 3, title: "Consistency of linear equations", topic: "Algebra", image: "src/cards/algebra.svg", desc: "Checking whether linear equations have solutions", duration: "", demo: "/src/Videos/Class_9/class_9_video_1.mp4", added: "" },
-  { cls: 9, no: 4, title: "Factor theorem", topic: "Geometry", image: "src/cards/geometry.svg", desc: "Using factors to solve polynomial expressions", duration: "", demo: "/src/Videos/Class_9/class_9_video_3.mp4", added: "" },
-  { cls: 9, no: 5, title: "Cross Multiplication", topic: "Geometry", image: "src/cards/geometry.svg", desc: "Solving equations using cross multiplication", duration: "", demo: "/src/Videos/Class_9/class_9_video_2.mp4", added: "" }
-  
-  
-  
+  {
+    "cls": 6,
+    "term": 1,
+    "no": 1,
+    "title": "Numbers",
+    "topic": "Number System",
+    "image": "src/cards/number-system.svg",
+    "desc": "",
+    "levels": {
+      "low": null,
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 6,
+    "term": 1,
+    "no": 2,
+    "title": "Introduction to Algebra",
+    "topic": "Algebra",
+    "image": "src/cards/algebra.svg",
+    "desc": "",
+    "levels": {
+      "low": [
+        {
+          "title": "Algebraic Properties",
+          "url": "src/Videos/Class_6/Class_6_Video1.mp4"
+        },
+        {
+          "title": "Number Pattern Detection",
+          "url": "src/Videos/Class_6/Class_6_Video2.mp4"
+        },
+        {
+          "title": "Length of the shapes",
+          "url": "src/Videos/Class_6/Class_6_Video3.mp4"
+        },
+        {
+          "title": "Shape Pattern Detection",
+          "url": "src/Videos/Class_6/Class_6_Video4.mp4"
+        }
+      ],
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 6,
+    "term": 1,
+    "no": 3,
+    "title": "Ratio and Proportion",
+    "topic": "Number System",
+    "image": "src/cards/number-system.svg",
+    "desc": "",
+    "levels": {
+      "low": null,
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 6,
+    "term": 1,
+    "no": 4,
+    "title": "Geometry",
+    "topic": "Geometry",
+    "image": "src/cards/geometry.svg",
+    "desc": "",
+    "levels": {
+      "low": null,
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 6,
+    "term": 1,
+    "no": 5,
+    "title": "Statistics",
+    "topic": "Statistics",
+    "image": "src/cards/statistics.svg",
+    "desc": "",
+    "levels": {
+      "low": null,
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 6,
+    "term": 1,
+    "no": 6,
+    "title": "Information Processing",
+    "topic": "Information Processing",
+    "image": "src/cards/default.svg",
+    "desc": "",
+    "levels": {
+      "low": null,
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 6,
+    "term": 2,
+    "no": 1,
+    "title": "Numbers",
+    "topic": "Number System",
+    "image": "src/cards/number-system.svg",
+    "desc": "",
+    "levels": {
+      "low": null,
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 6,
+    "term": 2,
+    "no": 2,
+    "title": "Measurements",
+    "topic": "Mensuration",
+    "image": "src/cards/mensuration.svg",
+    "desc": "",
+    "levels": {
+      "low": null,
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 6,
+    "term": 2,
+    "no": 3,
+    "title": "Bill, Profit and Loss",
+    "topic": "Number System",
+    "image": "src/cards/number-system.svg",
+    "desc": "",
+    "levels": {
+      "low": null,
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 6,
+    "term": 2,
+    "no": 4,
+    "title": "Geometry",
+    "topic": "Geometry",
+    "image": "src/cards/geometry.svg",
+    "desc": "",
+    "levels": {
+      "low": null,
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 6,
+    "term": 2,
+    "no": 5,
+    "title": "Information Processing",
+    "topic": "Information Processing",
+    "image": "src/cards/default.svg",
+    "desc": "",
+    "levels": {
+      "low": null,
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 6,
+    "term": 3,
+    "no": 1,
+    "title": "Fractions",
+    "topic": "Number System",
+    "image": "src/cards/number-system.svg",
+    "desc": "",
+    "levels": {
+      "low": null,
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 6,
+    "term": 3,
+    "no": 2,
+    "title": "Integers",
+    "topic": "Number System",
+    "image": "src/cards/number-system.svg",
+    "desc": "",
+    "levels": {
+      "low": null,
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 6,
+    "term": 3,
+    "no": 3,
+    "title": "Perimeter and Area",
+    "topic": "Mensuration",
+    "image": "src/cards/mensuration.svg",
+    "desc": "",
+    "levels": {
+      "low": null,
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 6,
+    "term": 3,
+    "no": 4,
+    "title": "Symmetry",
+    "topic": "Geometry",
+    "image": "src/cards/geometry.svg",
+    "desc": "",
+    "levels": {
+      "low": null,
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 6,
+    "term": 3,
+    "no": 5,
+    "title": "Information Processing",
+    "topic": "Information Processing",
+    "image": "src/cards/default.svg",
+    "desc": "",
+    "levels": {
+      "low": null,
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 7,
+    "term": 1,
+    "no": 1,
+    "title": "Number System",
+    "topic": "Number System",
+    "image": "src/cards/number-system.svg",
+    "desc": "",
+    "levels": {
+      "low": null,
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 7,
+    "term": 1,
+    "no": 2,
+    "title": "Measurements",
+    "topic": "Mensuration",
+    "image": "src/cards/mensuration.svg",
+    "desc": "",
+    "levels": {
+      "low": null,
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 7,
+    "term": 1,
+    "no": 3,
+    "title": "Algebra",
+    "topic": "Algebra",
+    "image": "src/cards/algebra.svg",
+    "desc": "",
+    "levels": {
+      "low": [
+        {
+          "title": "Exploring Expressions, Distributive Property and Consecutive Numbers",
+          "url": "/src/Videos/Class_7_Term1/Class_7_Term1_Video1.mp4"
+        },
+        {
+          "title": "Adding Algebraic Expressions and Solving Equations",
+          "url": "/src/Videos/Class_7_Term1/Class_7_Term1_Video2_new.mp4"
+        }
+      ],
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 7,
+    "term": 1,
+    "no": 4,
+    "title": "Direct and Inverse Proportion",
+    "topic": "Number System",
+    "image": "src/cards/number-system.svg",
+    "desc": "",
+    "levels": {
+      "low": null,
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 7,
+    "term": 1,
+    "no": 5,
+    "title": "Geometry",
+    "topic": "Geometry",
+    "image": "src/cards/geometry.svg",
+    "desc": "",
+    "levels": {
+      "low": null,
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 7,
+    "term": 1,
+    "no": 6,
+    "title": "Information Processing",
+    "topic": "Information Processing",
+    "image": "src/cards/default.svg",
+    "desc": "",
+    "levels": {
+      "low": null,
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 7,
+    "term": 2,
+    "no": 1,
+    "title": "Number System",
+    "topic": "Number System",
+    "image": "src/cards/number-system.svg",
+    "desc": "",
+    "levels": {
+      "low": null,
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 7,
+    "term": 2,
+    "no": 2,
+    "title": "Measurements",
+    "topic": "Mensuration",
+    "image": "src/cards/mensuration.svg",
+    "desc": "",
+    "levels": {
+      "low": null,
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 7,
+    "term": 2,
+    "no": 3,
+    "title": "Algebra",
+    "topic": "Algebra",
+    "image": "src/cards/algebra.svg",
+    "desc": "",
+    "levels": {
+      "low": [
+        {
+          "title": "Numbers in exponential form",
+          "url": "/src/Videos/Class_7_Term2/Chapter_1/Class_7_term2_chapter_1-video.mp4"
+        },
+        {
+          "title": "Laws of exponents – Part 1",
+          "url": "src/Videos/Class_7_Term2/Chapter_2/Class_7_Term2_Chapter_2_Video1.mp4"
+        },
+        {
+          "title": "Laws of exponents – Part 2",
+          "url": "src/Videos/Class_7_Term2/Chapter_2/Class_7_Term2_chapter_2 _video2.mp4"
+        },
+        {
+          "title": "Unit digit of a Number in exponential form",
+          "url": "/src/Videos/Class_7_Term2/Chapter_3/class_7_term_2_chapter_3_video.mp4"
+        }
+      ],
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 7,
+    "term": 2,
+    "no": 4,
+    "title": "Geometry",
+    "topic": "Geometry",
+    "image": "src/cards/geometry.svg",
+    "desc": "",
+    "levels": {
+      "low": null,
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 7,
+    "term": 2,
+    "no": 5,
+    "title": "Information Processing",
+    "topic": "Information Processing",
+    "image": "src/cards/default.svg",
+    "desc": "",
+    "levels": {
+      "low": null,
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 7,
+    "term": 3,
+    "no": 1,
+    "title": "Number System",
+    "topic": "Number System",
+    "image": "src/cards/number-system.svg",
+    "desc": "",
+    "levels": {
+      "low": null,
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 7,
+    "term": 3,
+    "no": 2,
+    "title": "Percentage and Simple Interest",
+    "topic": "Number System",
+    "image": "src/cards/number-system.svg",
+    "desc": "",
+    "levels": {
+      "low": null,
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 7,
+    "term": 3,
+    "no": 3,
+    "title": "Algebra",
+    "topic": "Algebra",
+    "image": "src/cards/algebra.svg",
+    "desc": "",
+    "levels": {
+      "low": [
+        {
+          "title": "Geometric Representation of the identity",
+          "url": "src/Videos/Class_7_Term3/class-7-Term-3-video-1.mp4"
+        },
+        {
+          "title": "Factorisation Using Identities",
+          "url": "src/Videos/Class_7_Term3/class-7-Term-3-video-2.mp4"
+        },
+        {
+          "title": "Graphical representation of Inequation",
+          "url": "src/Videos/Class_7_Term3/class-7-Term-3-video-3.mp4"
+        },
+        {
+          "title": "Simple Linear Inequation on a Number Line",
+          "url": "src/Videos/Class_7_Term3/class-7-Term-3-video-4.mp4"
+        },
+        {
+          "title": "Proving Algebraic Difference Identities",
+          "url": "src/Videos/Class_7_Term3/class-7-Term-3-video-5.mp4"
+        }
+      ],
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 7,
+    "term": 3,
+    "no": 4,
+    "title": "Geometry",
+    "topic": "Geometry",
+    "image": "src/cards/geometry.svg",
+    "desc": "",
+    "levels": {
+      "low": null,
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 7,
+    "term": 3,
+    "no": 5,
+    "title": "Statistics",
+    "topic": "Statistics",
+    "image": "src/cards/statistics.svg",
+    "desc": "",
+    "levels": {
+      "low": null,
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 7,
+    "term": 3,
+    "no": 6,
+    "title": "Information Processing",
+    "topic": "Information Processing",
+    "image": "src/cards/default.svg",
+    "desc": "",
+    "levels": {
+      "low": null,
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 8,
+    "term": "full",
+    "no": 1,
+    "title": "Numbers",
+    "topic": "Number System",
+    "image": "src/cards/number-system.svg",
+    "desc": "",
+    "levels": {
+      "low": null,
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 8,
+    "term": "full",
+    "no": 2,
+    "title": "Measurements",
+    "topic": "Mensuration",
+    "image": "src/cards/mensuration.svg",
+    "desc": "",
+    "levels": {
+      "low": null,
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 8,
+    "term": "full",
+    "no": 3,
+    "title": "Algebra",
+    "topic": "Algebra",
+    "image": "src/cards/algebra.svg",
+    "desc": "",
+    "levels": {
+      "low": [
+        {
+          "title": "Solving a Simple Linear Equation",
+          "url": "/src/Videos/Class_8/class_8_video_1.mp4"
+        },
+        {
+          "title": "Graphing Linear Equations",
+          "url": "/src/Videos/Class_8/class_8_video_2.mp4"
+        },
+        {
+          "title": "Expansion of (x + a)³",
+          "url": "/src/Videos/Class_8/class_8_video_3.mp4"
+        },
+        {
+          "title": "Product of Monomials",
+          "url": "/src/Videos/Class_8/class_8_video_4.mp4"
+        },
+        {
+          "title": "Product of a Monomial by a Polynomial",
+          "url": "/src/Videos/Class_8/class_8_video_5.mp4"
+        }
+      ],
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 8,
+    "term": "full",
+    "no": 4,
+    "title": "Life Mathematics",
+    "topic": "Number System",
+    "image": "src/cards/number-system.svg",
+    "desc": "",
+    "levels": {
+      "low": null,
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 8,
+    "term": "full",
+    "no": 5,
+    "title": "Geometry",
+    "topic": "Geometry",
+    "image": "src/cards/geometry.svg",
+    "desc": "",
+    "levels": {
+      "low": null,
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 8,
+    "term": "full",
+    "no": 6,
+    "title": "Statistics",
+    "topic": "Statistics",
+    "image": "src/cards/statistics.svg",
+    "desc": "",
+    "levels": {
+      "low": null,
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 8,
+    "term": "full",
+    "no": 7,
+    "title": "Information Processing",
+    "topic": "Information Processing",
+    "image": "src/cards/default.svg",
+    "desc": "",
+    "levels": {
+      "low": null,
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 9,
+    "no": 1,
+    "title": "Remainder Theorem",
+    "topic": "Geometry",
+    "image": "src/cards/geometry.svg",
+    "desc": "Finding remainders when dividing polynomials",
+    "levels": {
+      "low": "/src/Videos/Class_9/class_9_video_5.mp4",
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 9,
+    "no": 2,
+    "title": "Factorisation",
+    "topic": "Geometry",
+    "image": "src/cards/geometry.svg",
+    "desc": "Breaking expressions into simpler factors",
+    "levels": {
+      "low": "/src/Videos/Class_9/class_9_video_4.mp4",
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 9,
+    "no": 3,
+    "title": "Consistency of linear equations",
+    "topic": "Algebra",
+    "image": "src/cards/algebra.svg",
+    "desc": "Checking whether linear equations have solutions",
+    "levels": {
+      "low": "/src/Videos/Class_9/class_9_video_1.mp4",
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 9,
+    "no": 4,
+    "title": "Factor theorem",
+    "topic": "Geometry",
+    "image": "src/cards/geometry.svg",
+    "desc": "Using factors to solve polynomial expressions",
+    "levels": {
+      "low": "/src/Videos/Class_9/class_9_video_3.mp4",
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 9,
+    "no": 5,
+    "title": "Cross Multiplication",
+    "topic": "Geometry",
+    "image": "src/cards/geometry.svg",
+    "desc": "Solving equations using cross multiplication",
+    "levels": {
+      "low": "/src/Videos/Class_9/class_9_video_2.mp4",
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  }
 ];
 /* Workshop carousel: the photos of the Teachers' workshop. Add or change paths here (pictures live in the src folder). */
-const WORKSHOP_PHOTOS = ["src/workshop-3.jpg", "src/workshop-2.jpg", "src/workshop-4.jpg", "src/workshop-1.jpg", "src/workshop-5.jpg", "src/workshop-6.jpg"];
-/* ---- The six "Our Impact" photo cards are switched off for now (kept here so they can be restored later) ----
-const GALLERY = [
+const WORKSHOP_PHOTOS = ["src/workshop-3.jpg", "/src/workshop-7.jpg", "src/workshop-2.jpg", "src/workshop-4.jpg", "src/workshop-1.jpg", "src/workshop-5.jpg", "src/workshop-6.jpg"];
+/* Workshops data: reusable array powering the "Our Workshops" cards and dedicated detail view.
+   Add or update workshop entries below without changing HTML or rendering logic.
+   Supported fields per workshop:
+   - id, title, workshopName (optional), date, venue, participants, resourcePerson, description, additionalInfo (array)
+   - sessions: [{ title: "Session 1 – ...", description: "...", topics: ["...", "..."] }]
+   - outcomesAndFeedback: single combined array of strings or { label, text } objects
+   - materialsUrl: valid Google Drive URL string (resource button stays hidden until set)
+   - coverImage, galleryImages (array of relative image paths) */
+const WORKSHOPS = [
   {
-    title: "Teachers’ workshop", date: "", venue: "", desc: "", image: "src/workshop-3.jpg",
-    photos: ["src/workshop-1.jpg", "src/workshop-2.jpg", "src/workshop-3.jpg", "src/workshop-4.jpg", "src/workshop-5.jpg", "src/workshop-6.jpg"]
+    id: "ai-tools-mathematics-teachers",
+    title: "Technical Workshop on AI Tools for Mathematics School Teachers",
+    date: "22 August 2026",
+    venue: "SASTRA, Srinivasa Ramanujan Centre, Kumbakonam",
+    participants: "48 school Mathematics teachers",
+    resourcePerson: "Dr. B. Santhi, Dean (SRC)",
+    description: "Hands-on training in AI-assisted teaching and Mathematics visualization.",
+    additionalInfo: [
+      "Conducted at SASTRA, Srinivasa Ramanujan Centre, Kumbakonam.",
+      "Training manuals and demonstration videos were shared with participants."
+    ],
+    sessions: [
+      {
+        title: "Session 1 – AI Tools for Teaching and Learning",
+        topics: [
+          "NotebookLM – Learning resource preparation.",
+          "Overleaf – Mathematical document creation.",
+          "Napkin AI – Visual content generation."
+        ]
+      },
+      {
+        title: "Session 2 – Mathematics Visualization",
+        topics: [
+          "GeoGebra – Interactive visualization of mathematical concepts."
+        ]
+      },
+      {
+        title: "Session 3 – Demonstrations",
+        topics: [
+          "AI-based Mathematics teaching videos developed by the MEDHA Project team."
+        ]
+      }
+    ],
+    outcomesAndFeedback: [
+      "Enhanced awareness of AI and digital teaching tools.",
+      "Gained practical exposure to AI-assisted resource development.",
+      "Improved understanding of interactive Mathematics visualization.",
+      "Received positive feedback from participating teachers.",
+      "Distributed training manuals for continued learning.",
+      "Organized a visit to the Ramanujan Mathematics Museum."
+    ],
+    materialsUrl: "",
+    coverImage: "src/workshop-3.jpg",
+    galleryImages: WORKSHOP_PHOTOS
   },
-  { title: "Student participation", date: "", venue: "", desc: "", image: "" },
-  { title: "Faculty interaction", date: "", venue: "", desc: "", image: "" },
-  { title: "Group photograph", date: "", venue: "", desc: "", image: "" },
-  { title: "Learning activity", date: "", venue: "", desc: "", image: "" },
-  { title: "Hands-on session", date: "", venue: "", desc: "", image: "" }
+  {
+    id: "nvidia-dgx-spark-workshop",
+    title: "Getting Started with NVIDIA DGX Spark: Building and Developing AI & ML Applications",
+    workshopName: "Technical Workshop on NVIDIA DGX Spark",
+    date: "26 September 2026",
+    venue: "SRC Computer Lab, SASTRA Deemed University, Kumbakonam",
+    participants: "50 faculty members, 60 research scholars, and technical assistants.",
+    resourcePerson: "Dr. R. Rajakumar, Assistant Professor, Department of CSE, SRC.",
+    description: "",
+    additionalInfo: [],
+    sessions: [
+      {
+        title: "Session 1 – Research Scholars",
+        topics: [
+          "Introduction to NVIDIA DGX Spark and system connectivity.",
+          "Python, Conda, Jupyter Notebook, and GPU-based AI/ML development.",
+          "Hands-on implementation of Machine Learning, Computer Vision, ViT, and Swin Transformer models.",
+          "LLM development using Ollama and AI application development using Gradio and Streamlit."
+        ]
+      },
+      {
+        title: "Session 2 – Faculty Members",
+        topics: [
+          "Demonstration of DGX Spark architecture, features, and development environment.",
+          "Practical training in VS Code, WinSCP, NVIDIA Sync, and programming tools.",
+          "AI/ML application development and GPU-supported computing.",
+          "Exploration of AI-assisted development and research applications using Ollama and Vibe Coding."
+        ]
+      }
+    ],
+    outcomesAndFeedback: [],
+    materialsUrl: "",
+    coverImage: "src/workshops/workshop-2/workshop-2-pic1.png",
+    galleryImages: [
+      "src/workshops/workshop-2/workshop-2-pic1.png",
+      "src/workshops/workshop-2/workshop-2-pic2.jpg",
+      "src/workshops/workshop-2/workshop-2-pic3.png"
+    ]
+  },
+  {
+    id: "Workshop on AI Tools for Mathematics Teachers",
+    title: "Workshop on AI Tools for Mathematics Teachers",
+    date: "29 October 2026",
+    venue: "Auditorium,SASTRA, Srinivasa Ramanujan Centre, Kumbakonam",
+    participants: "",
+    resourcePerson: "",
+    description: "",
+    additionalInfo: [],
+    sessions: [],
+    outcomesAndFeedback: [],
+    materialsUrl: "",
+    coverImage: "src/workshops/workshop-3/workshop-3-pic1.jpeg",
+    galleryImages: [
+      "src/workshops/workshop-3/workshop-3-pic1.jpeg",
+      "src/workshops/workshop-3/workshop-3-pic2.jpeg",
+      "src/workshops/workshop-3/workshop-3-pic3.jpeg",
+      "src/workshops/workshop-3/workshop-3-pic4.jpeg"
+    ]
+  }
 ];
-*/
 /* ======================  END OF EDITABLE CONTENT  ====================== */
 
 const $ = s => document.querySelector(s), esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const TBD = '<span class="editable">Content to be added by the MEDHA team.</span>';
 const CLASSES = [6, 7, 8, 9];
-let state = { cls: null, term: null };
+let state = { cls: null, term: null, chapter: null };
 
 /* header, logo, footer */
 document.querySelectorAll("[data-tagline]").forEach(e => e.textContent = "Mathematics · Classes 6–9");
@@ -192,7 +1065,9 @@ $("#contactGrid").innerHTML = [
 }).join("");
 
 /* lessons */
-const label = l => "Class " + l.cls + (l.term ? " · Term " + l.term : "");
+const termLabel = t => t === "full" ? "Full Syllabus" : (t ? "Term " + t : "");
+const label = l => "Class " + l.cls + (l.term ? " · " + termLabel(l.term) : "");
+const levelLabelOf = key => (VIDEO_LEVELS.find(v => v.key === key) || { label: key }).label;
 const cleanPath = p => {
   if (!p || typeof p !== "string") return p;
   let s = p.startsWith("/src/") ? p.slice(1) : p;
@@ -200,11 +1075,10 @@ const cleanPath = p => {
   if (s === "src/Videos/Class_7_Term1/Class_7_Term1_Video2.mp4") return "src/Videos/Class_7_Term1/Class7_Term1_Video2.mp4";
   return s;
 };
-function getVideos(l) {
-  if (!l || !l.demo) return [];
-  let d = l.demo;
-  if (!Array.isArray(d)) d = [d];
-  return d.filter(Boolean).map((v, i) => {
+function normalizeVideoList(entry) {
+  if (!entry) return [];
+  const arr = Array.isArray(entry) ? entry : [entry];
+  return arr.filter(Boolean).map((v, i) => {
     if (typeof v === "string") {
       const u = v.trim();
       if (!u) return null;
@@ -218,21 +1092,45 @@ function getVideos(l) {
     return null;
   }).filter(Boolean);
 }
+function getLevelVideos(l, levelKey) {
+  if (!l) return [];
+  if (l.levels && Object.prototype.hasOwnProperty.call(l.levels, levelKey)) {
+    return normalizeVideoList(l.levels[levelKey]);
+  }
+  if (!l.levels && levelKey === "low" && l.demo) {
+    return normalizeVideoList(l.demo);
+  }
+  return [];
+}
+function getVideos(l) {
+  return VIDEO_LEVELS.reduce((all, lv) => all.concat(getLevelVideos(l, lv.key)), []);
+}
 const has = l => getVideos(l).length > 0;
 const thumbOf = l => l.image || "src/cards/default.svg";
 function lessonCard(l, index = 0) {
   const t = thumbOf(l);
-  const vids = getVideos(l);
   const idx = LESSONS.indexOf(l);
-  const btn = vids.length
-    ? `<button type="button" class="btn sm geo" data-video="${idx}">GeoGebra Demo Video</button>`
-    : `<button type="button" class="btn sm geo" data-missing="demo">GeoGebra Demo Video</button>`;
+  const isOpen = state.chapter === idx;
+  const availLevels = VIDEO_LEVELS.filter(lv => getLevelVideos(l, lv.key).length > 0).length;
+  const statusText = availLevels
+    ? `${availLevels} of ${VIDEO_LEVELS.length} video level${availLevels === 1 ? "" : "s"} available`
+    : "Videos coming soon";
+  const drawerId = `levels-${idx}-${index}`;
   const delay = (Math.min(index * 0.045, 0.45)).toFixed(3);
-  return `<article class="card" style="--card-index:${index};animation-delay:${delay}s"><div class="thumb" style="background-image:linear-gradient(180deg,rgba(18,18,43,.18),rgba(18,18,43,.55)),url('${esc(t)}')">${l.duration ? `<span class="dur">${esc(l.duration)}</span>` : ""}</div>
- <div class="cbody"><h3>Chapter ${l.no}: ${esc(l.title)}</h3><p>${esc(label(l))}. ${esc(l.desc)}</p><div class="acts">${btn}</div></div></article>`;
+  const levelButtons = VIDEO_LEVELS.map(lv => {
+    const lvVids = getLevelVideos(l, lv.key);
+    const available = lvVids.length > 0;
+    const badge = available ? (lvVids.length > 1 ? `${lvVids.length} videos` : "Available") : "Not added yet";
+    return `<button type="button" class="level-btn ${available ? "is-available" : "is-unavailable"}" data-level-lesson="${idx}" data-level-key="${lv.key}" aria-label="${esc(lv.label)} for Chapter ${l.no}: ${esc(l.title)} (${badge})"><span class="level-name"><span class="level-dot" aria-hidden="true"></span>${esc(lv.label)}</span><span class="level-status">${available ? "▶ " + badge : badge}</span></button>`;
+  }).join("");
+  return `<article class="card chapter-card${isOpen ? " is-open" : ""}" data-chapter-idx="${idx}" style="--card-index:${index};animation-delay:${delay}s"><div class="thumb" style="background-image:linear-gradient(180deg,rgba(18,18,43,.18),rgba(18,18,43,.55)),url('${esc(t)}')">${l.duration ? `<span class="dur">${esc(l.duration)}</span>` : ""}</div>
+ <div class="cbody"><h3>Chapter ${l.no}: ${esc(l.title)}</h3><p class="chapter-meta">${esc(label(l))}${l.desc ? " · " + esc(l.desc) : ""} · <span class="chapter-avail">${statusText}</span></p><div class="acts"><button type="button" class="btn sm geo chapter-toggle" data-chapter-toggle="${idx}" aria-expanded="${isOpen}" aria-controls="${drawerId}"><span class="chapter-toggle-label">${isOpen ? "Hide Video Levels" : "Select Video Level"}</span><span class="chapter-caret" aria-hidden="true">▾</span></button></div><div id="${drawerId}" class="level-drawer" aria-hidden="${!isOpen}"><div class="level-drawer-inner"><div class="level-list" role="group" aria-label="Video levels for Chapter ${l.no}: ${esc(l.title)}">${levelButtons}</div></div></div></div></article>`;
 }
 function getManuals(c, term) {
-  let m = c === 7 ? (MANUALS[7] || {})[term] : MANUALS[c];
+  let m = MANUALS[c];
+  if (m && !Array.isArray(m) && typeof m === "object") {
+    m = m[term];
+  }
   if (!m) return [];
   if (!Array.isArray(m)) m = [m];
   return m.filter(Boolean).map(item => {
@@ -245,13 +1143,24 @@ function getManuals(c, term) {
 }
 function manualCard(c, term, index = 0) {
   const list = getManuals(c, term);
-  const name = c === 7 ? `Class 7 · Term ${term}` : `Class ${c}`;
+  const tLbl = termLabel(term);
+  const name = tLbl ? `Class ${c} · ${tLbl}` : `Class ${c}`;
   const btn = list.length
-    ? `<button class="btn sm" data-manual="${c}" ${c === 7 ? `data-mterm="${term}"` : ""}>GeoGebra Manual</button>`
+    ? `<button class="btn sm" data-manual="${c}" ${term !== null && term !== undefined ? `data-mterm="${esc(term)}"` : ""}>GeoGebra Manual</button>`
     : `<button class="btn sm" data-missing="manual">GeoGebra Manual</button>`;
   const delay = (Math.min(index * 0.045, 0.45)).toFixed(3);
+  const scopeDesc = term === "full" ? `all Class ${c} chapters` : (term ? `the ${tLbl} chapters of Class ${c}` : `all Class ${c} chapters`);
   return `<article class="card manual-card" style="--card-index:${index};animation-delay:${delay}s"><div class="thumb" style="background-image:linear-gradient(180deg,rgba(18,18,43,.18),rgba(18,18,43,.55)),url('src/cards/default.svg')"></div>
- <div class="cbody"><h3>${name}: GeoGebra Manual</h3><p>Step-by-step GeoGebra manual for ${c === 7 ? `the Term ${term} chapters of Class 7` : `all Class ${c} chapters`}.</p><div class="acts">${btn}</div></div></article>`;
+ <div class="cbody"><h3>${name}: GeoGebra Manual</h3><p>Step-by-step GeoGebra manual for ${scopeDesc}.</p><div class="acts">${btn}</div></div></article>`;
+}
+function renderReferenceBox(cls, term) {
+  const refs = REFERENCE_SECTIONS[`${cls}-${term}`];
+  if (!refs || !refs.length) return "";
+  const items = refs.map(r => {
+    const pgLabel = String(r.pages || "").includes("-") ? `Pages ${r.pages}` : `Page ${r.pages}`;
+    return `<div class="ref-item"><strong>${esc(r.title)}</strong>${r.pages ? `<span>${esc(pgLabel)}</span>` : ""}</div>`;
+  }).join("");
+  return `<div class="ref-box" aria-label="Textbook reference sections"><div class="ref-head"><span class="ref-kicker">Textbook Reference Sections</span><span class="ref-note">Additional reference entries in this term’s syllabus (not numbered chapters)</span></div><div class="ref-items">${items}</div></div>`;
 }
 function positionResults() {
   const isMobile = window.matchMedia && window.matchMedia("(max-width: 820px)").matches;
@@ -281,7 +1190,9 @@ function renderClasses() {
   }
   $("#classes").innerHTML = CLASSES.map(c => {
     const n = LESSONS.filter(l => l.cls === c).length;
-    return `<button class="cls" data-cls="${c}" aria-pressed="${state.cls === c}"><b>Class ${c}</b><span>${n} chapter${n === 1 ? "" : "s"}${c === 7 ? " · 3 terms" : ""}</span></button>`
+    const opts = TERM_OPTIONS[c];
+    const sub = opts ? (opts.length > 1 ? ` · ${opts.length} terms` : ` · ${opts[0].label}`) : "";
+    return `<button class="cls" data-cls="${c}" aria-pressed="${state.cls === c}"><b>Class ${c}</b><span>${n} chapter${n === 1 ? "" : "s"}${sub}</span></button>`;
   }).join("");
   if (window.observeReveals) window.observeReveals();
 }
@@ -289,19 +1200,34 @@ function renderResults() {
   positionResults();
   const q = $("#q").value.trim().toLowerCase(), box = $("#results"); let list, head = "";
   if (q) {
-    list = LESSONS.filter(l => (l.title + " " + (l.topic || "") + " " + l.desc + " class " + l.cls + " term " + (l.term || "")).toLowerCase().includes(q));
-    head = `<div class="crumb"><b>${list.length} result${list.length === 1 ? "" : "s"} for “${esc(q)}”</b><button class="btn ghost" id="clr">Clear search</button></div>`
+    list = LESSONS.filter(l => (l.title + " " + (l.topic || "") + " " + (l.desc || "") + " class " + l.cls + " " + termLabel(l.term)).toLowerCase().includes(q));
+    head = `<div class="crumb"><b>${list.length} result${list.length === 1 ? "" : "s"} for “${esc(q)}”</b><button class="btn ghost" id="clr">Clear search</button></div>`;
   }
   else if (state.cls) {
     head = `<div class="crumb"><button class="btn ghost" id="back">← Back to all classes</button><b>Class ${state.cls} chapters</b></div>`;
-    if (state.cls === 7) {
-      head += `<div class="tabs" role="group" aria-label="Term">` + [1, 2, 3].map(t => `<button class="tab" data-term="${t}" aria-pressed="${state.term === t}">Term ${t}</button>`).join("") + `</div>`;
-      if (!state.term) { box.innerHTML = head + '<div class="empty">Select Term 1, Term 2 or Term 3 to see the Class 7 chapters.</div>'; positionResults(); return }
+    const opts = TERM_OPTIONS[state.cls];
+    if (opts) {
+      const tabsClass = opts.length === 1 ? "tabs tabs-single" : "tabs";
+      head += `<div class="${tabsClass}" role="group" aria-label="Term or syllabus">` + opts.map(o => {
+        const count = LESSONS.filter(l => l.cls === state.cls && String(l.term) === String(o.id)).length;
+        const active = String(state.term) === String(o.id);
+        return `<button type="button" class="tab" data-term="${esc(o.id)}" aria-pressed="${active}"><b>${esc(o.label)}</b><span>${count} chapter${count === 1 ? "" : "s"}</span></button>`;
+      }).join("") + `</div>`;
+      if (!state.term) {
+        const promptText = opts.length === 1
+          ? `Select ${opts[0].label} to see the Class ${state.cls} chapters.`
+          : `Select Term 1, Term 2 or Term 3 to see the Class ${state.cls} chapters.`;
+        box.innerHTML = head + `<div class="empty">${promptText}</div>`;
+        positionResults();
+        return;
+      }
     }
-    list = LESSONS.filter(l => l.cls === state.cls && (state.cls !== 7 || l.term === state.term));
+    list = LESSONS.filter(l => l.cls === state.cls && (!opts || String(l.term) === String(state.term)));
   } else { box.innerHTML = '<div class="empty">Select a class above to view its chapters.</div>'; positionResults(); return }
-  const mc = (!q && state.cls && (state.cls !== 7 || state.term)) ? manualCard(state.cls, state.term, list.length) : "";
-  box.innerHTML = head + (list.length || mc ? `<div class="grid">${list.map((l, i) => lessonCard(l, i)).join("")}${mc}</div>` : '<div class="empty">No chapters found. Try another word or select a class.</div>');
+  const showExtras = !q && state.cls && (!TERM_OPTIONS[state.cls] || state.term);
+  const mc = showExtras ? manualCard(state.cls, state.term, list.length) : "";
+  const refHtml = showExtras ? renderReferenceBox(state.cls, state.term) : "";
+  box.innerHTML = head + (list.length || mc ? `<div class="grid">${list.map((l, i) => lessonCard(l, i)).join("")}${mc}</div>${refHtml}` : '<div class="empty">No chapters found. Try another word or select a class.</div>');
   positionResults();
   if (window.observeReveals) window.observeReveals();
 }
@@ -310,18 +1236,63 @@ function renderRecent() {
   $("#recent").innerHTML = r.length ? r.map((l, i) => lessonCard(l, i)).join("") : '<div class="empty" style="grid-column:1/-1">New lessons will appear here once a manual or demo video link and an “added” date are set in script.js.</div>';
   if (window.observeReveals) window.observeReveals();
 }
+function toggleChapterCard(card) {
+  if (!card) return;
+  const grid = card.closest(".grid");
+  const idx = +card.dataset.chapterIdx;
+  const wasOpen = card.classList.contains("is-open");
+  if (grid) {
+    grid.querySelectorAll(".chapter-card.is-open").forEach(other => {
+      other.classList.remove("is-open");
+      const ob = other.querySelector(".chapter-toggle");
+      if (ob) {
+        ob.setAttribute("aria-expanded", "false");
+        const lbl = ob.querySelector(".chapter-toggle-label");
+        if (lbl) lbl.textContent = "Select Video Level";
+      }
+      const od = other.querySelector(".level-drawer");
+      if (od) od.setAttribute("aria-hidden", "true");
+    });
+  }
+  if (!wasOpen) {
+    card.classList.add("is-open");
+    const btn = card.querySelector(".chapter-toggle");
+    if (btn) {
+      btn.setAttribute("aria-expanded", "true");
+      const lbl = btn.querySelector(".chapter-toggle-label");
+      if (lbl) lbl.textContent = "Hide Video Levels";
+    }
+    const drawer = card.querySelector(".level-drawer");
+    if (drawer) drawer.setAttribute("aria-hidden", "false");
+    state.chapter = idx;
+  } else {
+    state.chapter = null;
+  }
+}
 document.addEventListener("click", e => {
-  const t = e.target.closest("button"); if (!t) return;
-  if (t.dataset.cls) { const c = +t.dataset.cls; state.cls = state.cls === c ? null : c; state.term = null; $("#q").value = ""; renderClasses(); renderResults() }
-  else if (t.dataset.term) { state.term = +t.dataset.term; renderResults() }
-  else if (t.id === "back") { state.cls = null; state.term = null; renderClasses(); renderResults() }
-  else if (t.id === "clr") { $("#q").value = ""; renderResults() }
-  else if (t.dataset.manual) openManuals(+t.dataset.manual, t.dataset.mterm ? +t.dataset.mterm : null);
-  else if (t.dataset.video !== undefined) openVideoModal(+t.dataset.video);
-  else if (t.dataset.playLesson !== undefined && t.dataset.playVideo !== undefined) playChapterVideo(+t.dataset.playLesson, +t.dataset.playVideo);
-  else if (t.dataset.missing) openMissing(t.dataset.missing);
+  const lvBtn = e.target.closest(".level-btn");
+  if (lvBtn) {
+    openVideoModal(+lvBtn.dataset.levelLesson, lvBtn.dataset.levelKey);
+    return;
+  }
+  const t = e.target.closest("button");
+  if (t) {
+    if (t.dataset.cls) { const c = +t.dataset.cls; state.cls = state.cls === c ? null : c; state.term = null; state.chapter = null; $("#q").value = ""; renderClasses(); renderResults(); return; }
+    if (t.dataset.term) { const raw = t.dataset.term; state.term = /^\d+$/.test(raw) ? +raw : raw; state.chapter = null; renderResults(); return; }
+    if (t.id === "back") { state.cls = null; state.term = null; state.chapter = null; renderClasses(); renderResults(); return; }
+    if (t.id === "clr") { $("#q").value = ""; state.chapter = null; renderResults(); return; }
+    if (t.dataset.chapterToggle !== undefined) { toggleChapterCard(t.closest(".chapter-card")); return; }
+    if (t.dataset.manual) { const mRaw = t.dataset.mterm; openManuals(+t.dataset.manual, mRaw ? (/^\d+$/.test(mRaw) ? +mRaw : mRaw) : null); return; }
+    if (t.dataset.playLesson !== undefined && t.dataset.playVideo !== undefined) { playChapterVideo(+t.dataset.playLesson, +t.dataset.playVideo, t.dataset.playLevel); return; }
+    if (t.dataset.missing) { openMissing(t.dataset.missing); return; }
+    return;
+  }
+  const card = e.target.closest(".chapter-card");
+  if (card && !e.target.closest(".level-drawer") && !e.target.closest("a")) {
+    toggleChapterCard(card);
+  }
 });
-$("#q").addEventListener("input", renderResults);
+$("#q").addEventListener("input", () => { state.chapter = null; renderResults(); });
 
 /* dialogs */
 const dlg = $("#dlg");
@@ -340,24 +1311,32 @@ dlg.addEventListener("close", () => {
 document.addEventListener("keydown", e => {
   if (e.key === "Escape" && dlg.open) dlg.close();
 });
-function openVideoModal(idx) {
+function openVideoModal(idx, levelKey = "low") {
   const l = LESSONS[idx];
   if (!l) return;
-  const vids = getVideos(l);
-  if (!vids.length) { openMissing("demo"); return; }
+  const lvName = levelLabelOf(levelKey);
+  const vids = getLevelVideos(l, levelKey);
+  if (!vids.length) {
+    $("#dt").textContent = `${label(l)} · Chapter ${l.no}: ${l.title} – ${lvName}`;
+    $("#dm").innerHTML = `<div class="player"><div><b>Video not available yet</b><br>The ${esc(lvName)} video for this chapter has not been uploaded yet.</div></div>`;
+    $("#dd").innerHTML = "";
+    dlg.showModal();
+    return;
+  }
   if (vids.length === 1) {
-    $("#dt").textContent = `${label(l)} · Chapter ${l.no}: ${l.title} – GeoGebra Demo Video`;
+    $("#dt").textContent = `${label(l)} · Chapter ${l.no}: ${l.title} – ${lvName}`;
     $("#dm").innerHTML = `<div class="player player-video"><video src="${esc(vids[0].url)}" controls autoplay playsinline preload="metadata"></video></div>`;
-    $("#dd").innerHTML = `<p style="margin:0;color:var(--muted);font-size:.92rem">${esc(l.desc || l.title)}</p>`;
+    const subTitle = vids[0].title && vids[0].title !== "Video 1" ? vids[0].title : (l.desc || l.title);
+    $("#dd").innerHTML = `<p style="margin:0;color:var(--muted);font-size:.92rem">${esc(subTitle)}</p>`;
     dlg.showModal();
   } else {
-    $("#dt").textContent = `${label(l)} · Chapter ${l.no}: ${l.title} – GeoGebra Demo Videos`;
+    $("#dt").textContent = `${label(l)} · Chapter ${l.no}: ${l.title} – ${lvName}`;
     $("#dm").innerHTML = "";
     $("#dd").innerHTML = `
-      <p style="margin:0 0 12px;color:var(--muted);font-size:.92rem">This chapter has ${vids.length} demo videos. Select a video to play:</p>
+      <p style="margin:0 0 12px;color:var(--muted);font-size:.92rem">${esc(lvName)} has ${vids.length} demo videos. Select a video to play:</p>
       <div class="video-list" style="display:flex;flex-direction:column;gap:10px">
         ${vids.map((v, i) => `
-          <button type="button" class="btn sm video-choice" data-play-lesson="${idx}" data-play-video="${i}" style="text-align:left;display:flex;align-items:center;justify-content:space-between;cursor:pointer">
+          <button type="button" class="btn sm video-choice" data-play-lesson="${idx}" data-play-level="${esc(levelKey)}" data-play-video="${i}" style="text-align:left;display:flex;align-items:center;justify-content:space-between;cursor:pointer">
             <span>▶ ${esc(v.title)}</span>
             <span style="font-size:.82rem;font-weight:600;opacity:.85">Play Video ↗</span>
           </button>
@@ -367,19 +1346,20 @@ function openVideoModal(idx) {
     dlg.showModal();
   }
 }
-function playChapterVideo(lessonIdx, videoIdx) {
+function playChapterVideo(lessonIdx, videoIdx, levelKey = "low") {
   const l = LESSONS[lessonIdx];
   if (!l) return;
-  const vids = getVideos(l);
+  const lvName = levelLabelOf(levelKey);
+  const vids = getLevelVideos(l, levelKey);
   const current = vids[videoIdx];
   if (!current) return;
-  $("#dt").textContent = `${label(l)} · Chapter ${l.no}: ${l.title} – ${current.title}`;
+  $("#dt").textContent = `${label(l)} · Chapter ${l.no}: ${l.title} (${lvName}) – ${current.title}`;
   $("#dm").innerHTML = `<div class="player player-video"><video src="${esc(current.url)}" controls autoplay playsinline preload="metadata"></video></div>`;
   $("#dd").innerHTML = `
-    <p style="margin:0 0 10px;color:var(--muted);font-size:.88rem">Available videos for this chapter:</p>
+    <p style="margin:0 0 10px;color:var(--muted);font-size:.88rem">Available ${esc(lvName)} videos for this chapter:</p>
     <div class="video-list" style="display:flex;flex-direction:column;gap:8px">
       ${vids.map((v, i) => `
-        <button type="button" class="btn sm video-choice${i === videoIdx ? " active" : ""}" data-play-lesson="${lessonIdx}" data-play-video="${i}" style="text-align:left;display:flex;align-items:center;justify-content:space-between;cursor:pointer">
+        <button type="button" class="btn sm video-choice${i === videoIdx ? " active" : ""}" data-play-lesson="${lessonIdx}" data-play-level="${esc(levelKey)}" data-play-video="${i}" style="text-align:left;display:flex;align-items:center;justify-content:space-between;cursor:pointer">
           <span>${i === videoIdx ? "▶" : "▷"} ${esc(v.title)}</span>
           <span style="font-size:.82rem;font-weight:${i === videoIdx ? "800" : "600"};opacity:.9">${i === videoIdx ? "Now Playing ●" : "Switch Video"}</span>
         </button>
@@ -388,7 +1368,8 @@ function playChapterVideo(lessonIdx, videoIdx) {
   `;
 }
 function openManuals(c, term) {
-  const name = c === 7 ? `Class 7 · Term ${term}` : `Class ${c}`;
+  const tLbl = termLabel(term);
+  const name = tLbl ? `Class ${c} · ${tLbl}` : `Class ${c}`;
   const list = getManuals(c, term);
   $("#dt").textContent = `${name}: GeoGebra Manual`;
   $("#dm").innerHTML = "";
@@ -403,40 +1384,353 @@ function openMissing(k) {
   $("#dd").innerHTML = "";
   dlg.showModal();
 }
-/* ---- disabled together with the six cards (restore with the GALLERY data above) ----
-function openPhoto(g) {
-  $("#dt").textContent = g.title;
-  const pics = (g.photos && g.photos.length) ? g.photos : (g.image ? [g.image] : []);
-  const n = Math.max(6, pics.length);
-  const one = Array.from({ length: n }, (_, k) => pics[k] ? `<div class="sph" style="background-image:url('${esc(pics[k])}')"></div>` : `<div class="sph">Placeholder<br>photo ${k + 1}</div>`).join("");
-  $("#dm").innerHTML = `<div class="strip"><div class="track">${one}${one}</div></div>`;
-  $("#dd").innerHTML = [g.date, g.venue].filter(Boolean).map(esc).join(" · ") + (g.desc ? `<p style="margin:6px 0 0">${esc(g.desc)}</p>` : "");
-  dlg.showModal();
-}
-$("#gal").innerHTML = GALLERY.map((g, i) => `<button data-photo="${i}" aria-label="View photos: ${esc(g.title)}"><div class="gwrap"><div class="ph" ${g.image ? `style="background-image:url('${esc(g.image)}')"` : ""}>${g.image ? "" : "Placeholder<br>photo to be added"}</div></div><div class="cbody"><h3 style="margin-bottom:2px">${esc(g.title)}</h3><p>${[g.date, g.venue].filter(Boolean).map(esc).join(" · ") || "Date and venue to be added"}</p></div></button>`).join("");
-*/
-(function carousel() {
-  const box = $("#gal"); if (!box || !WORKSHOP_PHOTOS.length) return;
-  const n = WORKSHOP_PHOTOS.length; let i = 0, timer = null;
-  box.innerHTML = `<div class="car" role="region" aria-roledescription="carousel" aria-label="Teachers’ workshop photographs">
-   <div class="car-track">${WORKSHOP_PHOTOS.map((p, k) => `<figure class="car-slide" aria-hidden="${k !== 0}"><img src="${esc(p)}" alt="Teachers’ workshop photograph ${k + 1} of ${n}" ${k ? 'loading="lazy"' : ""}></figure>`).join("")}</div>
-   <button class="car-btn prev" aria-label="Previous photo" data-car="-1">‹</button><button class="car-btn next" aria-label="Next photo" data-car="1">›</button>
-   <div class="car-dots">${WORKSHOP_PHOTOS.map((_, k) => `<button class="car-dot" aria-label="Show photo ${k + 1}" data-dot="${k}"></button>`).join("")}</div></div>`;
-  const car = box.querySelector(".car"), track = box.querySelector(".car-track"), slides = [...box.querySelectorAll(".car-slide")], dots = [...box.querySelectorAll(".car-dot")];
-  function go(k) {
-    i = (k + n) % n; track.style.transform = `translateX(${-100 * i}%)`;
-    slides.forEach((s, x) => s.setAttribute("aria-hidden", x !== i)); dots.forEach((dd, x) => dd.setAttribute("aria-current", x === i));
+(function initWorkshops() {
+  const box = $("#gal");
+  if (!box || !Array.isArray(WORKSHOPS)) return;
+
+  let activeWorkshopId = null;
+
+  const getWorkshopPhotos = w => (Array.isArray(w?.galleryImages) ? w.galleryImages : [])
+    .map(p => cleanPath(String(p || "").trim()))
+    .filter(Boolean);
+
+  const isValidHttpUrl = u => /^https?:\/\//i.test(String(u || "").trim());
+
+  function renderCards() {
+    const cardsHtml = WORKSHOPS.map((w, index) => {
+      const photos = getWorkshopPhotos(w);
+      const cover = cleanPath((w.coverImage || "").trim()) || photos[0] || "";
+      const isSelected = activeWorkshopId === w.id;
+      const delay = (Math.min(index * 0.06, 0.36)).toFixed(3);
+      const metaBits = [w.date, w.venue].map(v => String(v || "").trim()).filter(Boolean);
+      const subtitle = metaBits.length
+        ? metaBits.join(" · ")
+        : (photos.length ? `${photos.length} workshop photograph${photos.length === 1 ? "" : "s"}` : "Workshop details");
+
+      const coverHtml = cover
+        ? `<img src="${esc(cover)}" alt="${esc(w.title)} cover photograph" ${index > 0 ? 'loading="lazy"' : ""}>`
+        : `<div class="workshop-cover-placeholder" aria-hidden="true"><span>Workshop Cover</span></div>`;
+
+      const photoBadge = photos.length
+        ? `<span class="workshop-photo-badge">${photos.length} Photo${photos.length === 1 ? "" : "s"}</span>`
+        : "";
+
+      return `<article class="card workshop-card${isSelected ? " is-selected" : ""}" data-workshop-id="${esc(w.id)}" style="--card-index:${index};animation-delay:${delay}s">
+        <div class="workshop-cover">${coverHtml}${photoBadge}</div>
+        <div class="cbody">
+          <h3>${esc(w.title)}</h3>
+          <p class="workshop-card-meta">${esc(subtitle)}</p>
+          <div class="acts">
+            <button type="button" class="btn sm workshop-open-btn" data-workshop-open="${esc(w.id)}" aria-expanded="${isSelected}">
+              <span>${isSelected ? "Hide Details" : "View Details"}</span>
+              <span aria-hidden="true">${isSelected ? "▴" : "→"}</span>
+            </button>
+          </div>
+        </div>
+      </article>`;
+    }).join("");
+
+    return `<div class="workshop-grid">${cardsHtml}</div><div id="workshopDetail" class="workshop-detail" hidden></div>`;
   }
-  const stop = () => { if (timer) clearInterval(timer); timer = null }, start = () => { stop(); timer = setInterval(() => go(i + 1), 3500) };
+
+  function renderInfoSection(w, photos) {
+    const workshopName = String(w.workshopName || "").trim();
+    const dateText = String(w.date || "").trim();
+    const venueText = String(w.venue || "").trim();
+    const participantsText = String(w.participants || "").trim();
+    const resourcePersonText = String(w.resourcePerson || "").trim();
+    const descText = String(w.description || "").trim();
+    const extraInfo = Array.isArray(w.additionalInfo) ? w.additionalInfo.map(s => String(s || "").trim()).filter(Boolean) : [];
+
+    const infoRows = [
+      workshopName ? ["Workshop Name", workshopName] : null,
+      dateText ? ["Date", dateText] : null,
+      venueText ? ["Venue", venueText] : null,
+      participantsText ? ["Participants", participantsText] : null,
+      resourcePersonText ? ["Resource Person", resourcePersonText] : null
+    ].filter(Boolean);
+
+    const infoGridHtml = infoRows.length
+      ? `<dl class="wdetail-info-grid">${infoRows.map(([k, v]) => `<div class="wdetail-info-item"><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>`
+      : "";
+
+    const extraInfoHtml = extraInfo.length
+      ? `<div class="wdetail-extra">
+          <h5 class="wdetail-subhead">Additional Information</h5>
+          <ul class="wdetail-bullets">${extraInfo.map(pt => `<li>${esc(pt)}</li>`).join("")}</ul>
+        </div>`
+      : "";
+
+    return `<div class="wdetail-info">
+      <h3 class="wdetail-title">${esc(w.title)}</h3>
+      ${descText ? `<p class="wdetail-desc">${esc(descText)}</p>` : ""}
+      ${infoGridHtml}
+      ${extraInfoHtml}
+      ${(!infoRows.length && !descText && !extraInfo.length && photos.length) ? `<div class="wdetail-meta"><span class="wdetail-meta-pill"><strong>Photos:</strong> ${photos.length}</span></div>` : ""}
+    </div>`;
+  }
+
+  function renderSessionsSection(w) {
+    const sessions = Array.isArray(w.sessions) ? w.sessions.filter(Boolean) : [];
+    const countBadge = sessions.length
+      ? `<span class="wdetail-count">${sessions.length} Session${sessions.length === 1 ? "" : "s"}</span>`
+      : `<span class="wdetail-status-muted">To be added</span>`;
+
+    if (!sessions.length) {
+      return `<section class="wdetail-section is-empty" aria-labelledby="ws-sessions-head">
+        <div class="wdetail-sec-head"><h4 id="ws-sessions-head">Workshop Sessions</h4>${countBadge}</div>
+      </section>`;
+    }
+
+    const itemsHtml = sessions.map((s, idx) => {
+      const obj = typeof s === "string" ? { title: s } : s;
+      const numLabel = String(obj.number || obj.no || "").trim();
+      const heading = String(obj.title || obj.heading || obj.name || `Session ${idx + 1}`).trim();
+      const subHeading = obj.heading && obj.heading !== heading ? obj.heading : "";
+      const desc = String(obj.description || obj.desc || "").trim();
+      const topics = Array.isArray(obj.topics || obj.activities || obj.items)
+        ? (obj.topics || obj.activities || obj.items).filter(Boolean)
+        : [];
+      const isOpen = true;
+      const panelId = `wsession-body-${idx}`;
+
+      return `<div class="wsession-card${isOpen ? " is-open" : ""}">
+        <button type="button" class="wsession-trigger" data-wsession-toggle aria-expanded="${isOpen}" aria-controls="${panelId}">
+          <span class="wsession-title-wrap">
+            ${numLabel ? `<span class="wsession-num">${esc(numLabel)}</span>` : ""}
+            <span class="wsession-heading">${esc(heading)}</span>
+          </span>
+          <span class="wsession-caret" aria-hidden="true">▾</span>
+        </button>
+        <div id="${panelId}" class="wsession-drawer" aria-hidden="${!isOpen}">
+          <div class="wsession-drawer-inner">
+            ${subHeading ? `<h5 class="wsession-sub">${esc(subHeading)}</h5>` : ""}
+            ${desc ? `<p class="wsession-desc">${esc(desc)}</p>` : ""}
+            ${topics.length ? `<ul class="wsession-topics">${topics.map(tp => `<li>${esc(tp)}</li>`).join("")}</ul>` : ""}
+          </div>
+        </div>
+      </div>`;
+    }).join("");
+
+    return `<section class="wdetail-section" aria-labelledby="ws-sessions-head">
+      <div class="wdetail-sec-head"><h4 id="ws-sessions-head">Workshop Sessions</h4>${countBadge}</div>
+      <div class="wsession-list">${itemsHtml}</div>
+    </section>`;
+  }
+
+  function renderOutcomesAndFeedbackSection(w) {
+    const rawList = Array.isArray(w.outcomesAndFeedback)
+      ? w.outcomesAndFeedback
+      : [
+          ...(Array.isArray(w.outcomes) ? w.outcomes : []),
+          ...(Array.isArray(w.feedback) ? w.feedback : [])
+        ];
+    const items = rawList.filter(Boolean);
+
+    if (!items.length) {
+      return `<section class="wdetail-section is-empty" aria-labelledby="ws-of-head">
+        <div class="wdetail-sec-head"><h4 id="ws-of-head">Workshop Outcomes &amp; Feedback</h4><span class="wdetail-status-muted">To be added</span></div>
+      </section>`;
+    }
+
+    const listHtml = `<ul class="wof-combined-list">${items.map(item => {
+      if (typeof item === "string") {
+        return `<li class="wof-combined-item">${esc(item)}</li>`;
+      }
+      const label = String(item.label || item.category || item.author || "").trim();
+      const text = String(item.text || item.quote || item.description || item.title || "").trim();
+      return `<li class="wof-combined-item">${label ? `<strong>${esc(label)}:</strong> ` : ""}${esc(text)}</li>`;
+    }).join("")}</ul>`;
+
+    return `<section class="wdetail-section" aria-labelledby="ws-of-head">
+      <div class="wdetail-sec-head"><h4 id="ws-of-head">Workshop Outcomes &amp; Feedback</h4><span class="wdetail-count">${items.length} Highlight${items.length === 1 ? "" : "s"}</span></div>
+      <div class="wof-combined-box">${listHtml}</div>
+    </section>`;
+  }
+
+  function renderMaterialsSection(w) {
+    const url = String(w.materialsUrl || "").trim();
+    const valid = isValidHttpUrl(url);
+
+    if (!valid) {
+      return `<section class="wdetail-section is-empty" aria-labelledby="ws-mat-head">
+        <div class="wdetail-sec-head"><h4 id="ws-mat-head">Workshop Materials</h4><span class="wdetail-status-muted">Link to be added</span></div>
+      </section>`;
+    }
+
+    return `<section class="wdetail-section" aria-labelledby="ws-mat-head">
+      <div class="wdetail-sec-head"><h4 id="ws-mat-head">Workshop Materials</h4></div>
+      <div class="wmaterials-row">
+        <p class="wmaterials-note">Access workshop slides, manuals, and reference materials on Google Drive.</p>
+        <a class="btn wmaterials-btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer">View Workshop Materials ↗</a>
+      </div>
+    </section>`;
+  }
+
+  function renderPhotoGallerySection(w) {
+    const photos = getWorkshopPhotos(w);
+    const countBadge = photos.length
+      ? `<span class="wdetail-count">${photos.length} Photo${photos.length === 1 ? "" : "s"}</span>`
+      : `<span class="wdetail-status-muted">Photos to be added</span>`;
+
+    if (!photos.length) {
+      return `<section class="wdetail-section is-empty" aria-labelledby="ws-gal-head">
+        <div class="wdetail-sec-head"><h4 id="ws-gal-head">Workshop Photo Gallery</h4>${countBadge}</div>
+      </section>`;
+    }
+
+    return `<section class="wdetail-section" aria-labelledby="ws-gal-head">
+      <div class="wdetail-sec-head"><h4 id="ws-gal-head">Workshop Photo Gallery</h4>${countBadge}</div>
+      <div class="wgal-grid">${photos.map((src, idx) => `
+        <button type="button" class="wgal-item" data-wphoto-workshop="${esc(w.id)}" data-wphoto-idx="${idx}" aria-label="Enlarge ${esc(w.title)} photograph ${idx + 1} of ${photos.length}">
+          <img src="${esc(src)}" alt="${esc(w.title)} photograph ${idx + 1} of ${photos.length}" loading="lazy">
+          <span class="wgal-zoom" aria-hidden="true">⤢</span>
+        </button>
+      `).join("")}</div>
+    </section>`;
+  }
+
+  function renderDetail(w) {
+    const detailEl = $("#workshopDetail");
+    if (!detailEl) return;
+    if (!w) {
+      detailEl.hidden = true;
+      detailEl.innerHTML = "";
+      return;
+    }
+
+    const photos = getWorkshopPhotos(w);
+    detailEl.innerHTML = `
+      <div class="wdetail-panel" role="region" aria-label="${esc(w.title)} details">
+        <div class="wdetail-topbar">
+          <span class="wdetail-kicker">Workshop Information</span>
+          <div class="wdetail-nav-actions">
+            <button type="button" class="btn ghost sm wdetail-back-btn" data-close-workshop>← Back to Workshops</button>
+            <button type="button" class="wdetail-x" data-close-workshop aria-label="Close workshop details">✕</button>
+          </div>
+        </div>
+
+        ${renderInfoSection(w, photos)}
+        ${renderSessionsSection(w)}
+        ${renderOutcomesAndFeedbackSection(w)}
+        ${renderMaterialsSection(w)}
+        ${renderPhotoGallerySection(w)}
+
+        <div class="wdetail-footer">
+          <button type="button" class="btn ghost sm wdetail-back-btn" data-close-workshop>← Back to Workshops</button>
+        </div>
+      </div>
+    `;
+    detailEl.hidden = false;
+  }
+
+  function syncCardSelection() {
+    box.querySelectorAll(".workshop-card").forEach(card => {
+      const isSelected = card.dataset.workshopId === activeWorkshopId;
+      card.classList.toggle("is-selected", isSelected);
+      const btn = card.querySelector(".workshop-open-btn");
+      if (btn) {
+        btn.setAttribute("aria-expanded", String(isSelected));
+        btn.innerHTML = `<span>${isSelected ? "Hide Details" : "View Details"}</span><span aria-hidden="true">${isSelected ? "▴" : "→"}</span>`;
+      }
+    });
+  }
+
+  function openWorkshop(id, shouldScroll = true) {
+    const nextId = activeWorkshopId === id ? null : id;
+    activeWorkshopId = nextId;
+    syncCardSelection();
+    const selected = WORKSHOPS.find(w => w.id === activeWorkshopId) || null;
+    renderDetail(selected);
+    const detailEl = $("#workshopDetail");
+    if (selected && shouldScroll && detailEl) {
+      detailEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }
+
+  function openWorkshopPhoto(workshopId, photoIdx) {
+    const w = WORKSHOPS.find(item => item.id === workshopId);
+    if (!w) return;
+    const photos = getWorkshopPhotos(w);
+    if (!photos.length) return;
+    const idx = ((photoIdx % photos.length) + photos.length) % photos.length;
+    const src = photos[idx];
+
+    $("#dt").textContent = `${w.title} – Photo ${idx + 1} of ${photos.length}`;
+    $("#dm").innerHTML = `<div class="wlightbox-stage"><img class="wlightbox-img" src="${esc(src)}" alt="${esc(w.title)} photograph ${idx + 1} of ${photos.length}"></div>`;
+    $("#dd").innerHTML = photos.length > 1
+      ? `<div class="wlightbox-bar">
+          <button type="button" class="btn ghost sm" data-wphoto-workshop="${esc(w.id)}" data-wphoto-idx="${idx - 1}">← Previous</button>
+          <span class="wlightbox-counter">Photo ${idx + 1} of ${photos.length}</span>
+          <button type="button" class="btn ghost sm" data-wphoto-workshop="${esc(w.id)}" data-wphoto-idx="${idx + 1}">Next →</button>
+        </div>`
+      : `<p style="margin:0;color:var(--muted);font-size:.9rem">${esc(w.title)}</p>`;
+    if (!dlg.open) dlg.showModal();
+  }
+
+  box.innerHTML = renderCards();
+
   box.addEventListener("click", e => {
-    const b = e.target.closest("button"); if (!b) return;
-    if (b.dataset.car) go(i + +b.dataset.car); else if (b.dataset.dot !== undefined) go(+b.dataset.dot);
-    start();
+    const closeBtn = e.target.closest("[data-close-workshop]");
+    if (closeBtn) {
+      activeWorkshopId = null;
+      syncCardSelection();
+      renderDetail(null);
+      const grid = box.querySelector(".workshop-grid");
+      if (grid) grid.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      return;
+    }
+
+    const photoBtn = e.target.closest("[data-wphoto-workshop]");
+    if (photoBtn) {
+      openWorkshopPhoto(photoBtn.dataset.wphotoWorkshop, +photoBtn.dataset.wphotoIdx);
+      return;
+    }
+
+    const sessionBtn = e.target.closest("[data-wsession-toggle]");
+    if (sessionBtn) {
+      const card = sessionBtn.closest(".wsession-card");
+      if (card) {
+        const nextOpen = !card.classList.contains("is-open");
+        card.classList.toggle("is-open", nextOpen);
+        sessionBtn.setAttribute("aria-expanded", String(nextOpen));
+        const drawer = card.querySelector(".wsession-drawer");
+        if (drawer) drawer.setAttribute("aria-hidden", String(!nextOpen));
+      }
+      return;
+    }
+
+    const openBtn = e.target.closest("[data-workshop-open]");
+    if (openBtn) {
+      openWorkshop(openBtn.dataset.workshopOpen);
+      return;
+    }
+
+    const card = e.target.closest(".workshop-card");
+    if (card && !e.target.closest("a")) {
+      openWorkshop(card.dataset.workshopId);
+    }
   });
-  car.addEventListener("mouseenter", stop); car.addEventListener("mouseleave", start);
-  car.addEventListener("focusin", stop); car.addEventListener("focusout", start);
-  document.addEventListener("visibilitychange", () => document.hidden ? stop() : start());
-  go(0); start();
+
+  dlg.addEventListener("click", e => {
+    const navBtn = e.target.closest("[data-wphoto-workshop]");
+    if (navBtn) {
+      openWorkshopPhoto(navBtn.dataset.wphotoWorkshop, +navBtn.dataset.wphotoIdx);
+    }
+  });
+
+  document.addEventListener("keydown", e => {
+    if (!dlg.open) return;
+    const stage = dlg.querySelector(".wlightbox-stage");
+    if (!stage) return;
+    if (e.key === "ArrowLeft") {
+      const prevBtn = dlg.querySelector(".wlightbox-bar button:first-child");
+      if (prevBtn) prevBtn.click();
+    } else if (e.key === "ArrowRight") {
+      const nextBtn = dlg.querySelector(".wlightbox-bar button:last-child");
+      if (nextBtn) nextBtn.click();
+    }
+  });
 })();
 
 /* ---- Light / dark theme: follows the device setting until the visitor chooses; the choice is remembered ---- */
