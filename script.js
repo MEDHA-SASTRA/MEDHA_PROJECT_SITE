@@ -999,24 +999,28 @@ const WORKSHOPS = [
     description: "The workshop provided participating teachers with an opportunity to explore modern digital tools and AI-supported approaches for Mathematics education. Through practical demonstrations and guided activities, participants learned how technology can support lesson preparation, create engaging learning resources, and improve the visualization of mathematical concepts.",
     additionalInfo: [],
     sessions: [
-        {
-        title: "Session 1 – Exploring AI Tools for Education",
+      {
+        title: "Session 1 – AI Tools for Teaching and Learning",
         topics: [
-          "Introduction to digital platforms that assist in preparing learning materials, creating mathematical documents, and developing visual teaching resources."
+          "NotebookLM – Learning resource preparation.",
+          "Overleaf – Mathematical document creation.",
+          "Napkin AI – Visual content generation."
         ]
       },
       {
-        title: "Session 2 – Interactive Mathematics Learning",
+        title: "Session 2 – Mathematics Visualization",
         topics: [
-          "Demonstrations of GeoGebra and its applications in presenting mathematical concepts through interactive visualizations."
+          "GeoGebra – Interactive visualization of mathematical concepts."
         ]
       },
       {
-        title: "Session 3 –  Hands-on Training",
+        title: "Session 3 – Hands-on Training",
         topics: [
-          "Showcasing technology-enabled Mathematics teaching resources and examples developed by the MEDHA Project team."
+          "Participants actively solved complex mathematical problems and constructed real-time geometric, algebraic, and calculus visualizations to enhance conceptual clarity and analytical modeling.",
+          "Participants harnessed NotebookLM to distill dense academic literature and lecture notes into structured study aids—effortlessly generating targeted flashcards, visual infographics, and diagnostic multiple-choice questions (MCQs).",
+          "Participants mastered cloud-based LaTeX workflows in Overleaf to author clean, publication-grade lecture presentations (Beamer) and systematically formatted examination question papers."
         ]
-      },
+      }
 
       
     ],
