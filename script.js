@@ -923,9 +923,11 @@ const WORKSHOPS = [
         ]
       },
       {
-        title: "Session 3 – Demonstrations",
+        title: "Session 3 – Hands-on Training",
         topics: [
-          "AI-based Mathematics teaching videos developed by the MEDHA Project team."
+          "Participants actively solved complex mathematical problems and visualized dynamic geometric and algebraic concepts using GeoGebra.",
+          "Educators utilized NotebookLM to transform course materials into interactive learning resources, including flashcards, infographics, and multiple-choice questions (MCQs).",
+          "Participants leveraged LaTeX via Overleaf to design structured, student-ready lecture presentations and professionally formatted question papers."
         ]
       }
     ],
@@ -953,7 +955,7 @@ const WORKSHOPS = [
     additionalInfo: [],
     sessions: [
       {
-        title: "Session 1 – Research Scholars",
+        title: "Session 1 – Live Demonstration and Hands-On Training Session for Research Scholars",
         topics: [
           "Introduction to NVIDIA DGX Spark and system connectivity.",
           "Python, Conda, Jupyter Notebook, and GPU-based AI/ML development.",
@@ -962,7 +964,7 @@ const WORKSHOPS = [
         ]
       },
       {
-        title: "Session 2 – Faculty Members",
+        title: "Session 2 – Live Demonstration and Hands-On Training Session for Faculty Members",
         topics: [
           "Demonstration of DGX Spark architecture, features, and development environment.",
           "Practical training in VS Code, WinSCP, NVIDIA Sync, and programming tools.",
@@ -971,12 +973,19 @@ const WORKSHOPS = [
         ]
       }
     ],
-    outcomesAndFeedback: [],
+    outcomesAndFeedback: [
+      "Developed practical familiarity with the NVIDIA DGX Spark platform and its AI/ML development environment.",
+      "Gained hands-on experience in GPU-accelerated machine learning and computer vision applications.",
+      "Explored the implementation of advanced models, including Vision Transformers (ViT) and Swin Transformers.",
+      "Acquired exposure to LLM development using Ollama and AI application development with Gradio and Streamlit.",
+      "Improved understanding of development tools such as Python, Conda, Jupyter Notebook, VS Code, and NVIDIA Sync.",
+      "Identified opportunities to apply DGX Spark capabilities in academic research, teaching, and AI-based projects."
+    ],
     materialsUrl: "",
-    coverImage: "src/workshops/workshop-2/workshop-2-pic1.png",
+    coverImage: "src/workshops/workshop-2/workshop-2-pic1.jpg",
     galleryImages: [
-      "src/workshops/workshop-2/workshop-2-pic1.png",
-      "src/workshops/workshop-2/workshop-2-pic2.jpg",
+      "src/workshops/workshop-2/workshop-2-pic1.jpg",
+      "src/workshops/workshop-2/workshop-2-pic2.png",
       "src/workshops/workshop-2/workshop-2-pic3.png"
     ]
   },
@@ -985,19 +994,49 @@ const WORKSHOPS = [
     title: "Workshop on AI Tools for Mathematics Teachers",
     date: "29 October 2026",
     venue: "Auditorium,SASTRA, Srinivasa Ramanujan Centre, Kumbakonam",
-    participants: "",
-    resourcePerson: "",
-    description: "",
+    participants: "37 school Mathematics teachers",
+    resourcePerson: "Dr. B. Santhi, Dean (SRC)",
+    description: "The workshop provided participating teachers with an opportunity to explore modern digital tools and AI-supported approaches for Mathematics education. Through practical demonstrations and guided activities, participants learned how technology can support lesson preparation, create engaging learning resources, and improve the visualization of mathematical concepts.",
     additionalInfo: [],
-    sessions: [],
-    outcomesAndFeedback: [],
+    sessions: [
+        {
+        title: "Session 1 – Exploring AI Tools for Education",
+        topics: [
+          "Introduction to digital platforms that assist in preparing learning materials, creating mathematical documents, and developing visual teaching resources."
+        ]
+      },
+      {
+        title: "Session 2 – Interactive Mathematics Learning",
+        topics: [
+          "Demonstrations of GeoGebra and its applications in presenting mathematical concepts through interactive visualizations."
+        ]
+      },
+      {
+        title: "Session 3 –  Hands-on Training",
+        topics: [
+          "Showcasing technology-enabled Mathematics teaching resources and examples developed by the MEDHA Project team."
+        ]
+      },
+
+      
+    ],
+    outcomesAndFeedback: [
+        "Strengthened participants' understanding of technology-integrated Mathematics teaching",
+        "Introduced practical approaches for creating digital learning materials.",
+        "Demonstrated how interactive tools can make abstract mathematical concepts easier to understand.",
+        "Encouraged teachers to explore AI-powered resources in their classroom practices.",
+        "Provided opportunities to observe and experience technology-supported teaching methods.",
+        "Received encouraging responses from participants regarding the usefulness of the workshop."
+    ],
     materialsUrl: "",
     coverImage: "src/workshops/workshop-3/workshop-3-pic1.jpeg",
     galleryImages: [
-      "src/workshops/workshop-3/workshop-3-pic1.jpeg",
       "src/workshops/workshop-3/workshop-3-pic2.jpeg",
       "src/workshops/workshop-3/workshop-3-pic3.jpeg",
-      "src/workshops/workshop-3/workshop-3-pic4.jpeg"
+      "src/workshops/workshop-3/workshop-3-pic4.jpeg",
+      "src/workshops/workshop-3/workshop-3-pic5.jpeg",
+      "src/workshops/workshop-3/workshop-3-pic6.jpeg",
+      "src/workshops/workshop-3/workshop-3-pic7.jpeg"
     ]
   }
 ];
@@ -1549,14 +1588,10 @@ function openMissing(k) {
   }
 
   function renderMaterialsSection(w) {
-    const url = String(w.materialsUrl || "").trim();
-    const valid = isValidHttpUrl(url);
-
-    if (!valid) {
-      return `<section class="wdetail-section is-empty" aria-labelledby="ws-mat-head">
-        <div class="wdetail-sec-head"><h4 id="ws-mat-head">Workshop Materials</h4><span class="wdetail-status-muted">Link to be added</span></div>
-      </section>`;
-    }
+    const raw = w && w.materialsUrl;
+    if (Array.isArray(raw) && !raw.length) return "";
+    const url = typeof raw === "string" ? raw.trim() : "";
+    if (!url || !isValidHttpUrl(url)) return "";
 
     return `<section class="wdetail-section" aria-labelledby="ws-mat-head">
       <div class="wdetail-sec-head"><h4 id="ws-mat-head">Workshop Materials</h4></div>
