@@ -1005,10 +1005,7 @@ const WORKSHOPS = [
     galleryImages: [
       "src/workshops/workshop-2/workshop-2-pic1.jpg",
       "src/workshops/workshop-2/workshop-2-pic2.png",
-      "src/workshops/workshop-2/workshop-2-pic3.png",
-      "src/workshops/workshop-2/workshop-2-pic4.jpeg",
-      "src/workshops/workshop-2/workshop-2-pic5.jpeg",
-      "src/workshops/workshop-2/workshop-2-pic6.jpeg"
+      "src/workshops/workshop-2/workshop-2-pic3.png"
     ]
   },
   {
@@ -1075,7 +1072,10 @@ const WORKSHOPS = [
       "src/workshops/workshop-3/workshop-3-pic4.jpeg",
       "src/workshops/workshop-3/workshop-3-pic5.jpeg",
       "src/workshops/workshop-3/workshop-3-pic6.jpeg",
-      "src/workshops/workshop-3/workshop-3-pic7.jpeg"
+      "src/workshops/workshop-3/workshop-3-pic7.jpeg",
+      "src/workshops/workshop-3/workshop-3-pic8.jpeg",
+      "src/workshops/workshop-3/workshop-3-pic9.jpeg",
+      "src/workshops/workshop-3/workshop-3-pic10.jpeg"
     ]
   }
 ];
