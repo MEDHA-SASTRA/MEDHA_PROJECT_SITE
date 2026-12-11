@@ -1016,7 +1016,7 @@ const WORKSHOPS = [
     title: "Workshop on AI Tools for Mathematics Teachers",
     date: "29 October 2026",
     venue: "Auditorium,SASTRA, Srinivasa Ramanujan Centre, Kumbakonam",
-    participants: "37 school Mathematics teachers",
+    participants: "100 school Mathematics teachers",
     resourcePerson: "Dr. B. Santhi, Dean (SRC)",
     description: "The workshop provided participating teachers with an opportunity to explore modern digital tools and AI-supported approaches for Mathematics education. Through practical demonstrations and guided activities, participants learned how technology can support lesson preparation, create engaging learning resources, and improve the visualization of mathematical concepts.",
     additionalInfo: [],
