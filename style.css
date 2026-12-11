@@ -2852,6 +2852,12 @@ body, section, .card, .cls, header, input[type=search], .tab { transition: backg
 }
 
 /* Materials */
+.wmaterials-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
 .wmaterials-row {
     display: flex;
     align-items: center;
@@ -2864,10 +2870,81 @@ body, section, .card, .cls, header, input[type=search], .tab { transition: backg
     border-radius: 12px;
 }
 
+.wmaterials-info {
+    flex: 1 1 240px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.wmaterials-title {
+    color: var(--ink);
+    font-size: 0.98rem;
+    font-weight: 800;
+    line-height: 1.35;
+}
+
 .wmaterials-note {
     margin: 0;
     color: var(--muted);
     font-size: 0.93rem;
+}
+
+.wmaterials-link {
+    display: inline-block;
+    color: var(--blue);
+    font-size: 0.88rem;
+    font-weight: 700;
+    line-height: 1.45;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.wmaterials-link:hover {
+    color: var(--ink);
+}
+
+:root[data-theme="dark"] .wmaterials-link {
+    color: var(--sky);
+}
+
+:root[data-theme="dark"] .wmaterials-link:hover {
+    color: #fff;
+}
+
+.wmaterials-row-pdf {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+}
+
+.wmaterials-pdf-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.wmaterials-pdf-fallback {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.84rem;
+    line-height: 1.45;
+}
+
+.wmaterials-pdf-fallback a {
+    color: var(--blue);
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+:root[data-theme="dark"] .wmaterials-pdf-fallback a {
+    color: var(--sky);
 }
 
 #gal .wmaterials-btn {

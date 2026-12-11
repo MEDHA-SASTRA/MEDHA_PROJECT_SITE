@@ -892,7 +892,8 @@ const WORKSHOP_PHOTOS = ["src/workshop-3.jpg", "/src/workshop-7.jpg", "src/works
    - id, title, workshopName (optional), date, venue, participants, resourcePerson, description, additionalInfo (array)
    - sessions: [{ title: "Session 1 – ...", description: "...", topics: ["...", "..."] }]
    - outcomesAndFeedback: single combined array of strings or { label, text } objects
-   - materialsUrl: valid Google Drive URL string (resource button stays hidden until set)
+   - materialsUrl: external link URL, local/direct PDF path, { type: "link"|"pdf", url, title, description }, or array of these (stays hidden until set)
+   - materials: optional alias for materialsUrl supporting single or multiple link/PDF entries
    - coverImage, galleryImages (array of relative image paths) */
 const WORKSHOPS = [
   {
@@ -939,7 +940,20 @@ const WORKSHOPS = [
       "Distributed training manuals for continued learning.",
       "Organized a visit to the Ramanujan Mathematics Museum."
     ],
-    materialsUrl: "",
+    materialsUrl: [
+      {
+        type: "pdf",
+        url: "manuals/workshop_manuals/workshop1-manual-1.pdf",
+        title: "Create Mathematics Teaching Materials (NotebookLM & Overleaf)",
+        description: "From source documents to classroom PDFs with NotebookLM and Overleaf — Prof. B. Santhi."
+      },
+      {
+        type: "pdf",
+        url: "manuals/workshop_manuals/workshop1-manual-2.pdf",
+        title: "NotebookLM Studio for Mathematics Teachers",
+        description: "Create classroom resources from one source using NotebookLM Studio — Prof. B. Santhi."
+      }
+    ],
     coverImage: "src/workshop-3.jpg",
     galleryImages: WORKSHOP_PHOTOS
   },
@@ -981,12 +995,20 @@ const WORKSHOPS = [
       "Improved understanding of development tools such as Python, Conda, Jupyter Notebook, VS Code, and NVIDIA Sync.",
       "Identified opportunities to apply DGX Spark capabilities in academic research, teaching, and AI-based projects."
     ],
-    materialsUrl: "",
+    materialsUrl: {
+      type: "pdf",
+      url: "manuals/workshop_manuals/workshop2-manual-1.pdf",
+      title: "NVIDIA DGX Spark User Manual",
+      description: "Setup, Configuration, AI Development, and Deployment hands-on manual — Dr. R. Rajakumar."
+    },
     coverImage: "src/workshops/workshop-2/workshop-2-pic1.jpg",
     galleryImages: [
       "src/workshops/workshop-2/workshop-2-pic1.jpg",
       "src/workshops/workshop-2/workshop-2-pic2.png",
-      "src/workshops/workshop-2/workshop-2-pic3.png"
+      "src/workshops/workshop-2/workshop-2-pic3.png",
+      "src/workshops/workshop-2/workshop-2-pic4.jpeg",
+      "src/workshops/workshop-2/workshop-2-pic5.jpeg",
+      "src/workshops/workshop-2/workshop-2-pic6.jpeg"
     ]
   },
   {
@@ -1032,7 +1054,20 @@ const WORKSHOPS = [
         "Provided opportunities to observe and experience technology-supported teaching methods.",
         "Received encouraging responses from participants regarding the usefulness of the workshop."
     ],
-    materialsUrl: "",
+    materialsUrl: [
+      {
+        type: "pdf",
+        url: "manuals/workshop_manuals/workshop1-manual-1.pdf",
+        title: "Create Mathematics Teaching Materials (NotebookLM & Overleaf)",
+        description: "From source documents to classroom PDFs with NotebookLM and Overleaf — Prof. B. Santhi."
+      },
+      {
+        type: "pdf",
+        url: "manuals/workshop_manuals/workshop1-manual-2.pdf",
+        title: "NotebookLM Studio for Mathematics Teachers",
+        description: "Create classroom resources from one source using NotebookLM Studio — Prof. B. Santhi."
+      }
+    ],
     coverImage: "src/workshops/workshop-3/workshop-3-pic1.jpeg",
     galleryImages: [
       "src/workshops/workshop-3/workshop-3-pic2.jpeg",
@@ -1439,6 +1474,90 @@ function openMissing(k) {
 
   const isValidHttpUrl = u => /^https?:\/\//i.test(String(u || "").trim());
 
+  const normalizeMaterialUrl = rawUrl => {
+    let s = String(rawUrl || "").trim();
+    if (!s || /^(?:javascript|vbscript|data):/i.test(s)) return "";
+    if (/^[a-z][a-z0-9+.-]*:/i.test(s) && !isValidHttpUrl(s)) return "";
+    s = cleanPath(s);
+    if (s.startsWith("/manuals/")) s = s.slice(1);
+    return s;
+  };
+
+  const isPdfMaterialUrl = u => /\.pdf$/i.test(String(u || "").split("#")[0].split("?")[0]);
+
+  const derivePdfTitle = u => {
+    const base = (String(u || "").split("#")[0].split("?")[0].split("/").pop() || "").replace(/\.pdf$/i, "");
+    try {
+      return decodeURIComponent(base).replace(/[_-]+/g, " ").trim() || "Workshop Material (PDF)";
+    } catch {
+      return base.replace(/[_-]+/g, " ").trim() || "Workshop Material (PDF)";
+    }
+  };
+
+  const normalizeMaterialEntry = entry => {
+    if (!entry) return null;
+    const isObj = typeof entry === "object" && !Array.isArray(entry);
+    const rawUrl = isObj ? (entry.url || entry.src || entry.href || entry.file || entry.path || "") : entry;
+    if (typeof rawUrl !== "string") return null;
+    const url = normalizeMaterialUrl(rawUrl);
+    if (!url) return null;
+
+    const explicitType = isObj ? String(entry.type || "").trim().toLowerCase() : "";
+    let type = "";
+    if (explicitType === "pdf") {
+      type = "pdf";
+    } else if (explicitType === "link" || explicitType === "url" || explicitType === "external") {
+      type = "link";
+    } else if (isPdfMaterialUrl(url)) {
+      type = "pdf";
+    } else if (isValidHttpUrl(url)) {
+      type = "link";
+    } else {
+      return null;
+    }
+
+    const title = isObj ? String(entry.title || entry.name || entry.label || "").trim() : "";
+    const desc = isObj ? String(entry.description || entry.desc || entry.note || "").trim() : "";
+
+    if (type === "pdf") {
+      return {
+        type: "pdf",
+        url,
+        title: title || derivePdfTitle(url),
+        description: desc || "Open or download the PDF workshop manual."
+      };
+    }
+
+    const isDrive = /drive\.google\.com/i.test(url);
+    return {
+      type: "link",
+      url,
+      title,
+      description: desc || (isDrive
+        ? "Access workshop slides, manuals, and reference materials on Google Drive."
+        : "Access external workshop slides, resources, and reference materials.")
+    };
+  };
+
+  const getWorkshopMaterials = w => {
+    if (!w) return [];
+    const sources = [w.materials, w.material, w.materialsUrl];
+    const items = [];
+    const seen = new Set();
+    for (const src of sources) {
+      if (!src) continue;
+      const list = Array.isArray(src) ? src : [src];
+      for (const entry of list) {
+        const item = normalizeMaterialEntry(entry);
+        if (item && !seen.has(item.url)) {
+          seen.add(item.url);
+          items.push(item);
+        }
+      }
+    }
+    return items;
+  };
+
   function renderCards() {
     const cardsHtml = WORKSHOPS.map((w, index) => {
       const photos = getWorkshopPhotos(w);
@@ -1592,17 +1711,37 @@ function openMissing(k) {
   }
 
   function renderMaterialsSection(w) {
-    const raw = w && w.materialsUrl;
-    if (Array.isArray(raw) && !raw.length) return "";
-    const url = typeof raw === "string" ? raw.trim() : "";
-    if (!url || !isValidHttpUrl(url)) return "";
+    const items = getWorkshopMaterials(w);
+    if (!items.length) return "";
+
+    const bodyHtml = items.map(item => {
+      if (item.type === "pdf") {
+        return `<div class="wmaterials-row wmaterials-row-pdf">
+          <div class="wmaterials-pdf-head">
+            <div class="wmaterials-info">
+              <strong class="wmaterials-title">${esc(item.title)}</strong>
+              <p class="wmaterials-note">${esc(item.description)}</p>
+            </div>
+            <a class="btn wmaterials-btn" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">Open PDF ↗</a>
+          </div>
+          <p class="wmaterials-pdf-fallback"><a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">Open PDF separately ↗</a> · <a href="${esc(item.url)}" download>Download PDF ↓</a></p>
+        </div>`;
+      }
+
+      const btnLabel = items.length > 1 || item.title ? "Open Link ↗" : "View Workshop Materials ↗";
+      return `<div class="wmaterials-row">
+        <div class="wmaterials-info">
+          ${item.title ? `<strong class="wmaterials-title">${esc(item.title)}</strong>` : ""}
+          <p class="wmaterials-note">${esc(item.description)}</p>
+          <a class="wmaterials-link" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">${esc(item.url)}</a>
+        </div>
+        <a class="btn wmaterials-btn" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">${btnLabel}</a>
+      </div>`;
+    }).join("");
 
     return `<section class="wdetail-section" aria-labelledby="ws-mat-head">
       <div class="wdetail-sec-head"><h4 id="ws-mat-head">Workshop Materials</h4></div>
-      <div class="wmaterials-row">
-        <p class="wmaterials-note">Access workshop slides, manuals, and reference materials on Google Drive.</p>
-        <a class="btn wmaterials-btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer">View Workshop Materials ↗</a>
-      </div>
+      <div class="wmaterials-list">${bodyHtml}</div>
     </section>`;
   }
 
