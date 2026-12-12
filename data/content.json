@@ -1,0 +1,1407 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-12T10:13:04.023Z",
+  "publishedAt": "2026-12-12T10:13:04.023Z",
+  "hasUnpublishedChanges": false,
+  "classes": [
+    {
+      "id": "class-6",
+      "cls": 6,
+      "name": "Class 6",
+      "order": 1,
+      "status": "published"
+    },
+    {
+      "id": "class-7",
+      "cls": 7,
+      "name": "Class 7",
+      "order": 2,
+      "status": "published"
+    },
+    {
+      "id": "class-8",
+      "cls": 8,
+      "name": "Class 8",
+      "order": 3,
+      "status": "published"
+    },
+    {
+      "id": "class-9",
+      "cls": 9,
+      "name": "Class 9",
+      "order": 4,
+      "status": "published"
+    }
+  ],
+  "terms": [
+    {
+      "id": "class-6-term-1",
+      "cls": 6,
+      "termKey": 1,
+      "label": "Term 1",
+      "order": 1,
+      "status": "published"
+    },
+    {
+      "id": "class-6-term-2",
+      "cls": 6,
+      "termKey": 2,
+      "label": "Term 2",
+      "order": 2,
+      "status": "published"
+    },
+    {
+      "id": "class-6-term-3",
+      "cls": 6,
+      "termKey": 3,
+      "label": "Term 3",
+      "order": 3,
+      "status": "published"
+    },
+    {
+      "id": "class-7-term-1",
+      "cls": 7,
+      "termKey": 1,
+      "label": "Term 1",
+      "order": 1,
+      "status": "published"
+    },
+    {
+      "id": "class-7-term-2",
+      "cls": 7,
+      "termKey": 2,
+      "label": "Term 2",
+      "order": 2,
+      "status": "published"
+    },
+    {
+      "id": "class-7-term-3",
+      "cls": 7,
+      "termKey": 3,
+      "label": "Term 3",
+      "order": 3,
+      "status": "published"
+    },
+    {
+      "id": "class-8-term-full",
+      "cls": 8,
+      "termKey": "full",
+      "label": "Full Syllabus",
+      "order": 1,
+      "status": "published"
+    },
+    {
+      "id": "class-9-term-mxk9agnm-7a6dd1",
+      "cls": 9,
+      "termKey": "full",
+      "label": "Full Syllabus",
+      "order": 1,
+      "status": "published"
+    }
+  ],
+  "chapters": [
+    {
+      "id": "c6-t1-ch1",
+      "cls": 6,
+      "termKey": 1,
+      "no": 1,
+      "title": "Numbers",
+      "topic": "Number System",
+      "image": "src/cards/number-system.svg",
+      "desc": "",
+      "order": 1,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c6-t1-ch2",
+      "cls": 6,
+      "termKey": 1,
+      "no": 2,
+      "title": "Introduction to Algebra",
+      "topic": "Algebra",
+      "image": "src/cards/algebra.svg",
+      "desc": "",
+      "order": 2,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [
+          {
+            "id": "c6-t1-ch2-low-v1",
+            "title": "Algebraic Properties",
+            "url": "src/Videos/Class_6/Class_6_Video1.mp4",
+            "storage": "local",
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-12T09:55:23.843Z"
+          },
+          {
+            "id": "c6-t1-ch2-low-v2",
+            "title": "Number Pattern Detection",
+            "url": "src/Videos/Class_6/Class_6_Video2.mp4",
+            "storage": "local",
+            "order": 2,
+            "status": "published",
+            "uploadedAt": "2026-12-12T09:55:23.843Z"
+          },
+          {
+            "id": "c6-t1-ch2-low-v3",
+            "title": "Length of the shapes",
+            "url": "src/Videos/Class_6/Class_6_Video3.mp4",
+            "storage": "local",
+            "order": 3,
+            "status": "published",
+            "uploadedAt": "2026-12-12T09:55:23.843Z"
+          },
+          {
+            "id": "c6-t1-ch2-low-v4",
+            "title": "Shape Pattern Detection",
+            "url": "src/Videos/Class_6/Class_6_Video4.mp4",
+            "storage": "local",
+            "order": 4,
+            "status": "published",
+            "uploadedAt": "2026-12-12T09:55:23.843Z"
+          }
+        ],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c6-t1-ch3",
+      "cls": 6,
+      "termKey": 1,
+      "no": 3,
+      "title": "Ratio and Proportion",
+      "topic": "Number System",
+      "image": "src/cards/number-system.svg",
+      "desc": "",
+      "order": 3,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c6-t1-ch4",
+      "cls": 6,
+      "termKey": 1,
+      "no": 4,
+      "title": "Geometry",
+      "topic": "Geometry",
+      "image": "src/cards/geometry.svg",
+      "desc": "",
+      "order": 4,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c6-t1-ch5",
+      "cls": 6,
+      "termKey": 1,
+      "no": 5,
+      "title": "Statistics",
+      "topic": "Statistics",
+      "image": "src/cards/statistics.svg",
+      "desc": "",
+      "order": 5,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c6-t1-ch6",
+      "cls": 6,
+      "termKey": 1,
+      "no": 6,
+      "title": "Information Processing",
+      "topic": "Information Processing",
+      "image": "src/cards/default.svg",
+      "desc": "",
+      "order": 6,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c6-t2-ch1",
+      "cls": 6,
+      "termKey": 2,
+      "no": 1,
+      "title": "Numbers",
+      "topic": "Number System",
+      "image": "src/cards/number-system.svg",
+      "desc": "",
+      "order": 1,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c6-t2-ch2",
+      "cls": 6,
+      "termKey": 2,
+      "no": 2,
+      "title": "Measurements",
+      "topic": "Mensuration",
+      "image": "src/cards/mensuration.svg",
+      "desc": "",
+      "order": 2,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c6-t2-ch3",
+      "cls": 6,
+      "termKey": 2,
+      "no": 3,
+      "title": "Bill, Profit and Loss",
+      "topic": "Number System",
+      "image": "src/cards/number-system.svg",
+      "desc": "",
+      "order": 3,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c6-t2-ch4",
+      "cls": 6,
+      "termKey": 2,
+      "no": 4,
+      "title": "Geometry",
+      "topic": "Geometry",
+      "image": "src/cards/geometry.svg",
+      "desc": "",
+      "order": 4,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c6-t2-ch5",
+      "cls": 6,
+      "termKey": 2,
+      "no": 5,
+      "title": "Information Processing",
+      "topic": "Information Processing",
+      "image": "src/cards/default.svg",
+      "desc": "",
+      "order": 5,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c6-t3-ch1",
+      "cls": 6,
+      "termKey": 3,
+      "no": 1,
+      "title": "Fractions",
+      "topic": "Number System",
+      "image": "src/cards/number-system.svg",
+      "desc": "",
+      "order": 1,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c6-t3-ch2",
+      "cls": 6,
+      "termKey": 3,
+      "no": 2,
+      "title": "Integers",
+      "topic": "Number System",
+      "image": "src/cards/number-system.svg",
+      "desc": "",
+      "order": 2,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c6-t3-ch3",
+      "cls": 6,
+      "termKey": 3,
+      "no": 3,
+      "title": "Perimeter and Area",
+      "topic": "Mensuration",
+      "image": "src/cards/mensuration.svg",
+      "desc": "",
+      "order": 3,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c6-t3-ch4",
+      "cls": 6,
+      "termKey": 3,
+      "no": 4,
+      "title": "Symmetry",
+      "topic": "Geometry",
+      "image": "src/cards/geometry.svg",
+      "desc": "",
+      "order": 4,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c6-t3-ch5",
+      "cls": 6,
+      "termKey": 3,
+      "no": 5,
+      "title": "Information Processing",
+      "topic": "Information Processing",
+      "image": "src/cards/default.svg",
+      "desc": "",
+      "order": 5,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c7-t1-ch1",
+      "cls": 7,
+      "termKey": 1,
+      "no": 1,
+      "title": "Number System",
+      "topic": "Number System",
+      "image": "src/cards/number-system.svg",
+      "desc": "",
+      "order": 1,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c7-t1-ch2",
+      "cls": 7,
+      "termKey": 1,
+      "no": 2,
+      "title": "Measurements",
+      "topic": "Mensuration",
+      "image": "src/cards/mensuration.svg",
+      "desc": "",
+      "order": 2,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c7-t1-ch3",
+      "cls": 7,
+      "termKey": 1,
+      "no": 3,
+      "title": "Algebra",
+      "topic": "Algebra",
+      "image": "src/cards/algebra.svg",
+      "desc": "",
+      "order": 3,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [
+          {
+            "id": "c7-t1-ch3-low-v1",
+            "title": "Exploring Expressions, Distributive Property and Consecutive Numbers",
+            "url": "/src/Videos/Class_7_Term1/Class_7_Term1_Video1.mp4",
+            "storage": "local",
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-12T09:55:23.843Z"
+          },
+          {
+            "id": "c7-t1-ch3-low-v2",
+            "title": "Adding Algebraic Expressions and Solving Equations",
+            "url": "/src/Videos/Class_7_Term1/Class_7_Term1_Video2_new.mp4",
+            "storage": "local",
+            "order": 2,
+            "status": "published",
+            "uploadedAt": "2026-12-12T09:55:23.843Z"
+          }
+        ],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c7-t1-ch4",
+      "cls": 7,
+      "termKey": 1,
+      "no": 4,
+      "title": "Direct and Inverse Proportion",
+      "topic": "Number System",
+      "image": "src/cards/number-system.svg",
+      "desc": "",
+      "order": 4,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c7-t1-ch5",
+      "cls": 7,
+      "termKey": 1,
+      "no": 5,
+      "title": "Geometry",
+      "topic": "Geometry",
+      "image": "src/cards/geometry.svg",
+      "desc": "",
+      "order": 5,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c7-t1-ch6",
+      "cls": 7,
+      "termKey": 1,
+      "no": 6,
+      "title": "Information Processing",
+      "topic": "Information Processing",
+      "image": "src/cards/default.svg",
+      "desc": "",
+      "order": 6,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c7-t2-ch1",
+      "cls": 7,
+      "termKey": 2,
+      "no": 1,
+      "title": "Number System",
+      "topic": "Number System",
+      "image": "src/cards/number-system.svg",
+      "desc": "",
+      "order": 1,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c7-t2-ch2",
+      "cls": 7,
+      "termKey": 2,
+      "no": 2,
+      "title": "Measurements",
+      "topic": "Mensuration",
+      "image": "src/cards/mensuration.svg",
+      "desc": "",
+      "order": 2,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c7-t2-ch3",
+      "cls": 7,
+      "termKey": 2,
+      "no": 3,
+      "title": "Algebra",
+      "topic": "Algebra",
+      "image": "src/cards/algebra.svg",
+      "desc": "",
+      "order": 3,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [
+          {
+            "id": "c7-t2-ch3-low-v1",
+            "title": "Numbers in exponential form",
+            "url": "/src/Videos/Class_7_Term2/Chapter_1/Class_7_term2_chapter_1-video.mp4",
+            "storage": "local",
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-12T09:55:23.843Z"
+          },
+          {
+            "id": "c7-t2-ch3-low-v2",
+            "title": "Laws of exponents – Part 1",
+            "url": "src/Videos/Class_7_Term2/Chapter_2/Class_7_Term2_Chapter_2_Video1.mp4",
+            "storage": "local",
+            "order": 2,
+            "status": "published",
+            "uploadedAt": "2026-12-12T09:55:23.843Z"
+          },
+          {
+            "id": "c7-t2-ch3-low-v3",
+            "title": "Laws of exponents – Part 2",
+            "url": "src/Videos/Class_7_Term2/Chapter_2/Class_7_Term2_chapter_2 _video2.mp4",
+            "storage": "local",
+            "order": 3,
+            "status": "published",
+            "uploadedAt": "2026-12-12T09:55:23.843Z"
+          },
+          {
+            "id": "c7-t2-ch3-low-v4",
+            "title": "Unit digit of a Number in exponential form",
+            "url": "/src/Videos/Class_7_Term2/Chapter_3/class_7_term_2_chapter_3_video.mp4",
+            "storage": "local",
+            "order": 4,
+            "status": "published",
+            "uploadedAt": "2026-12-12T09:55:23.843Z"
+          }
+        ],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c7-t2-ch4",
+      "cls": 7,
+      "termKey": 2,
+      "no": 4,
+      "title": "Geometry",
+      "topic": "Geometry",
+      "image": "src/cards/geometry.svg",
+      "desc": "",
+      "order": 4,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c7-t2-ch5",
+      "cls": 7,
+      "termKey": 2,
+      "no": 5,
+      "title": "Information Processing",
+      "topic": "Information Processing",
+      "image": "src/cards/default.svg",
+      "desc": "",
+      "order": 5,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c7-t3-ch1",
+      "cls": 7,
+      "termKey": 3,
+      "no": 1,
+      "title": "Number System",
+      "topic": "Number System",
+      "image": "src/cards/number-system.svg",
+      "desc": "",
+      "order": 1,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c7-t3-ch2",
+      "cls": 7,
+      "termKey": 3,
+      "no": 2,
+      "title": "Percentage and Simple Interest",
+      "topic": "Number System",
+      "image": "src/cards/number-system.svg",
+      "desc": "",
+      "order": 2,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c7-t3-ch3",
+      "cls": 7,
+      "termKey": 3,
+      "no": 3,
+      "title": "Algebra",
+      "topic": "Algebra",
+      "image": "src/cards/algebra.svg",
+      "desc": "",
+      "order": 3,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [
+          {
+            "id": "c7-t3-ch3-low-v1",
+            "title": "Geometric Representation of the identity",
+            "url": "src/Videos/Class_7_Term3/class-7-Term-3-video-1.mp4",
+            "storage": "local",
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-12T09:55:23.843Z"
+          },
+          {
+            "id": "c7-t3-ch3-low-v2",
+            "title": "Factorisation Using Identities",
+            "url": "src/Videos/Class_7_Term3/class-7-Term-3-video-2.mp4",
+            "storage": "local",
+            "order": 2,
+            "status": "published",
+            "uploadedAt": "2026-12-12T09:55:23.843Z"
+          },
+          {
+            "id": "c7-t3-ch3-low-v3",
+            "title": "Graphical representation of Inequation",
+            "url": "src/Videos/Class_7_Term3/class-7-Term-3-video-3.mp4",
+            "storage": "local",
+            "order": 3,
+            "status": "published",
+            "uploadedAt": "2026-12-12T09:55:23.843Z"
+          },
+          {
+            "id": "c7-t3-ch3-low-v4",
+            "title": "Simple Linear Inequation on a Number Line",
+            "url": "src/Videos/Class_7_Term3/class-7-Term-3-video-4.mp4",
+            "storage": "local",
+            "order": 4,
+            "status": "published",
+            "uploadedAt": "2026-12-12T09:55:23.843Z"
+          },
+          {
+            "id": "c7-t3-ch3-low-v5",
+            "title": "Proving Algebraic Difference Identities",
+            "url": "src/Videos/Class_7_Term3/class-7-Term-3-video-5.mp4",
+            "storage": "local",
+            "order": 5,
+            "status": "published",
+            "uploadedAt": "2026-12-12T09:55:23.843Z"
+          }
+        ],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c7-t3-ch4",
+      "cls": 7,
+      "termKey": 3,
+      "no": 4,
+      "title": "Geometry",
+      "topic": "Geometry",
+      "image": "src/cards/geometry.svg",
+      "desc": "",
+      "order": 4,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c7-t3-ch5",
+      "cls": 7,
+      "termKey": 3,
+      "no": 5,
+      "title": "Statistics",
+      "topic": "Statistics",
+      "image": "src/cards/statistics.svg",
+      "desc": "",
+      "order": 5,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c7-t3-ch6",
+      "cls": 7,
+      "termKey": 3,
+      "no": 6,
+      "title": "Information Processing",
+      "topic": "Information Processing",
+      "image": "src/cards/default.svg",
+      "desc": "",
+      "order": 6,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c8-full-ch1",
+      "cls": 8,
+      "termKey": "full",
+      "no": 1,
+      "title": "Set Language",
+      "topic": "Set Language",
+      "image": "src/cards/default.svg",
+      "desc": "",
+      "order": 1,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c8-full-ch2",
+      "cls": 8,
+      "termKey": "full",
+      "no": 2,
+      "title": "Real Numbers",
+      "topic": "Number System",
+      "image": "src/cards/number-system.svg",
+      "desc": "",
+      "order": 2,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c8-full-ch3",
+      "cls": 8,
+      "termKey": "full",
+      "no": 3,
+      "title": "Algebra",
+      "topic": "Algebra",
+      "image": "src/cards/algebra.svg",
+      "desc": "",
+      "order": 3,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [
+          {
+            "id": "c8-full-ch3-low-v1",
+            "title": "Solving a Simple Linear Equation",
+            "url": "/src/Videos/Class_8/class_8_video_1.mp4",
+            "storage": "local",
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-12T09:55:23.843Z"
+          },
+          {
+            "id": "c8-full-ch3-low-v2",
+            "title": "Graphing Linear Equations",
+            "url": "/src/Videos/Class_8/class_8_video_2.mp4",
+            "storage": "local",
+            "order": 2,
+            "status": "published",
+            "uploadedAt": "2026-12-12T09:55:23.843Z"
+          },
+          {
+            "id": "c8-full-ch3-low-v3",
+            "title": "Expansion of (x + a)³",
+            "url": "/src/Videos/Class_8/class_8_video_3.mp4",
+            "storage": "local",
+            "order": 3,
+            "status": "published",
+            "uploadedAt": "2026-12-12T09:55:23.843Z"
+          },
+          {
+            "id": "c8-full-ch3-low-v4",
+            "title": "Product of Monomials",
+            "url": "/src/Videos/Class_8/class_8_video_4.mp4",
+            "storage": "local",
+            "order": 4,
+            "status": "published",
+            "uploadedAt": "2026-12-12T09:55:23.843Z"
+          },
+          {
+            "id": "c8-full-ch3-low-v5",
+            "title": "Product of a Monomial by a Polynomial",
+            "url": "/src/Videos/Class_8/class_8_video_5.mp4",
+            "storage": "local",
+            "order": 5,
+            "status": "published",
+            "uploadedAt": "2026-12-12T09:55:23.843Z"
+          }
+        ],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c8-full-ch4",
+      "cls": 8,
+      "termKey": "full",
+      "no": 4,
+      "title": "Geometry",
+      "topic": "Geometry",
+      "image": "src/cards/geometry.svg",
+      "desc": "",
+      "order": 4,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c8-full-ch5",
+      "cls": 8,
+      "termKey": "full",
+      "no": 5,
+      "title": "Coordinate Geometry",
+      "topic": "Geometry",
+      "image": "src/cards/geometry.svg",
+      "desc": "",
+      "order": 5,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c8-full-ch6",
+      "cls": 8,
+      "termKey": "full",
+      "no": 6,
+      "title": "Trigonometry",
+      "topic": "Trigonometry",
+      "image": "src/cards/default.svg",
+      "desc": "",
+      "order": 6,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c8-full-ch7",
+      "cls": 8,
+      "termKey": "full",
+      "no": 7,
+      "title": "Mensuration",
+      "topic": "Mensuration",
+      "image": "src/cards/mensuration.svg",
+      "desc": "",
+      "order": 7,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c8-full-ch8",
+      "cls": 8,
+      "termKey": "full",
+      "no": 8,
+      "title": "Statistics",
+      "topic": "Statistics",
+      "image": "src/cards/statistics.svg",
+      "desc": "",
+      "order": 8,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c8-full-ch9",
+      "cls": 8,
+      "termKey": "full",
+      "no": 9,
+      "title": "Probability",
+      "topic": "Probability",
+      "image": "src/cards/default.svg",
+      "desc": "",
+      "order": 9,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c9-ch1",
+      "cls": 9,
+      "termKey": "full",
+      "no": 1,
+      "title": "Set Language",
+      "topic": "Set Language",
+      "image": "src/cards/default.svg",
+      "desc": "",
+      "order": 1,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c9-ch2",
+      "cls": 9,
+      "termKey": "full",
+      "no": 2,
+      "title": "Real Numbers",
+      "topic": "Number System",
+      "image": "src/cards/number-system.svg",
+      "desc": "",
+      "order": 2,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c9-ch3",
+      "cls": 9,
+      "termKey": "full",
+      "no": 3,
+      "title": "Algebra",
+      "topic": "Algebra",
+      "image": "src/cards/algebra.svg",
+      "desc": "",
+      "order": 3,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [
+          {
+            "id": "c9-ch3-low-v1",
+            "title": "Remainder Theorem",
+            "url": "/src/Videos/Class_9/class_9_video_5.mp4",
+            "storage": "local",
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-12T09:55:23.843Z"
+          },
+          {
+            "id": "c9-ch3-low-v2",
+            "title": "Factorisation",
+            "url": "/src/Videos/Class_9/class_9_video_4.mp4",
+            "storage": "local",
+            "order": 2,
+            "status": "published",
+            "uploadedAt": "2026-12-12T09:55:23.843Z"
+          },
+          {
+            "id": "c9-ch3-low-v3",
+            "title": "Consistency of linear equations",
+            "url": "/src/Videos/Class_9/class_9_video_1.mp4",
+            "storage": "local",
+            "order": 3,
+            "status": "published",
+            "uploadedAt": "2026-12-12T09:55:23.843Z"
+          },
+          {
+            "id": "c9-ch3-low-v4",
+            "title": "Factor theorem",
+            "url": "/src/Videos/Class_9/class_9_video_3.mp4",
+            "storage": "local",
+            "order": 4,
+            "status": "published",
+            "uploadedAt": "2026-12-12T09:55:23.843Z"
+          },
+          {
+            "id": "c9-ch3-low-v5",
+            "title": "Cross Multiplication",
+            "url": "/src/Videos/Class_9/class_9_video_2.mp4",
+            "storage": "local",
+            "order": 5,
+            "status": "published",
+            "uploadedAt": "2026-12-12T09:55:23.843Z"
+          }
+        ],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c9-ch4",
+      "cls": 9,
+      "termKey": "full",
+      "no": 4,
+      "title": "Geometry",
+      "topic": "Geometry",
+      "image": "src/cards/geometry.svg",
+      "desc": "",
+      "order": 4,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c9-ch5",
+      "cls": 9,
+      "termKey": "full",
+      "no": 5,
+      "title": "Coordinate Geometry",
+      "topic": "Geometry",
+      "image": "src/cards/geometry.svg",
+      "desc": "",
+      "order": 5,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c9-ch6",
+      "cls": 9,
+      "termKey": "full",
+      "no": 6,
+      "title": "Trigonometry",
+      "topic": "Trigonometry",
+      "image": "src/cards/default.svg",
+      "desc": "",
+      "order": 6,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c9-ch7",
+      "cls": 9,
+      "termKey": "full",
+      "no": 7,
+      "title": "Mensuration",
+      "topic": "Mensuration",
+      "image": "src/cards/mensuration.svg",
+      "desc": "",
+      "order": 7,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c9-ch8",
+      "cls": 9,
+      "termKey": "full",
+      "no": 8,
+      "title": "Statistics",
+      "topic": "Statistics",
+      "image": "src/cards/statistics.svg",
+      "desc": "",
+      "order": 8,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [],
+        "medium": [],
+        "high": []
+      }
+    },
+    {
+      "id": "c9-ch9",
+      "cls": 9,
+      "termKey": "full",
+      "no": 9,
+      "title": "Probability",
+      "topic": "Probability",
+      "image": "src/cards/default.svg",
+      "desc": "",
+      "order": 9,
+      "status": "published",
+      "added": "",
+      "levels": {
+        "low": [],
+        "medium": [],
+        "high": []
+      }
+    }
+  ],
+  "manuals": [
+    {
+      "id": "man-1",
+      "title": "6th Standard Manual",
+      "url": "manuals/6th Standard Manual.pdf",
+      "cls": 6,
+      "termKey": 1,
+      "chapterId": null,
+      "order": 1,
+      "status": "published",
+      "uploadedAt": "2026-12-12T09:55:23.843Z"
+    },
+    {
+      "id": "man-2",
+      "title": "Manual Class 7 Term 1",
+      "url": "manuals/Manual Class7 Term 1.pdf",
+      "cls": 7,
+      "termKey": 1,
+      "chapterId": null,
+      "order": 1,
+      "status": "published",
+      "uploadedAt": "2026-12-12T09:55:23.843Z"
+    },
+    {
+      "id": "man-3",
+      "title": "Class 7 term 2 Manual",
+      "url": "manuals/Class 7 term 2 Manual.pdf",
+      "cls": 7,
+      "termKey": 2,
+      "chapterId": null,
+      "order": 1,
+      "status": "published",
+      "uploadedAt": "2026-12-12T09:55:23.843Z"
+    },
+    {
+      "id": "man-4",
+      "title": "Class 7 term 2 Chapter 1 - Manual",
+      "url": "manuals/Class 7 term 2 Chapter 1 - Manual.pdf",
+      "cls": 7,
+      "termKey": 2,
+      "chapterId": null,
+      "order": 2,
+      "status": "published",
+      "uploadedAt": "2026-12-12T09:55:23.843Z"
+    },
+    {
+      "id": "man-5",
+      "title": "Class 7 term 2 Chapter 3 - Manual",
+      "url": "manuals/Class 7 term 2 Chapter 3-Manual.pdf",
+      "cls": 7,
+      "termKey": 2,
+      "chapterId": null,
+      "order": 3,
+      "status": "published",
+      "uploadedAt": "2026-12-12T09:55:23.843Z"
+    },
+    {
+      "id": "man-6",
+      "title": "GeoGebra Algebra 7th Standard 3rd Term",
+      "url": "manuals/GeoGebra_Algebra_7th_Standard_3rd_term.pdf",
+      "cls": 7,
+      "termKey": 3,
+      "chapterId": null,
+      "order": 1,
+      "status": "published",
+      "uploadedAt": "2026-12-12T09:55:23.843Z"
+    },
+    {
+      "id": "man-7",
+      "title": "GeoGebra Algebra 7th Standard 3rd Term (Part 2)",
+      "url": "manuals/GeoGebra_Algebra_7th_Standard_3rd_term-1.pdf",
+      "cls": 7,
+      "termKey": 3,
+      "chapterId": null,
+      "order": 2,
+      "status": "published",
+      "uploadedAt": "2026-12-12T09:55:23.843Z"
+    },
+    {
+      "id": "man-8",
+      "title": "Algebra 8th Std",
+      "url": "manuals/Algebra_8th Std.pdf",
+      "cls": 8,
+      "termKey": "full",
+      "chapterId": null,
+      "order": 1,
+      "status": "published",
+      "uploadedAt": "2026-12-12T09:55:23.843Z"
+    },
+    {
+      "id": "man-9",
+      "title": "Algebra 9th Std",
+      "url": "manuals/Class_9/9th_Algebra_Manual_mxk98xvj.pdf",
+      "cls": 9,
+      "termKey": null,
+      "chapterId": null,
+      "order": 1,
+      "status": "published",
+      "uploadedAt": "2026-12-12T10:11:24.423Z",
+      "sizeBytes": 2129304
+    }
+  ],
+  "referenceSections": {
+    "6-3": [
+      {
+        "title": "Answers",
+        "pages": "85-88"
+      },
+      {
+        "title": "Mathematical Terms",
+        "pages": "89"
+      }
+    ],
+    "7-2": [
+      {
+        "title": "Answers",
+        "pages": "100-106"
+      },
+      {
+        "title": "Glossary",
+        "pages": "107"
+      }
+    ]
+  },
+  "publishLog": [
+    {
+      "id": "pub-mxk9b2qf-d49a8e",
+      "publishedAt": "2026-12-12T10:13:04.023Z",
+      "summary": "Published 1 update(s) to student site.",
+      "gitCommitted": false,
+      "gitPushed": false
+    },
+    {
+      "id": "pub-mxk99044-ddd395",
+      "publishedAt": "2026-12-12T10:11:27.316Z",
+      "summary": "Published 1 update(s) to student site.",
+      "gitCommitted": false,
+      "gitPushed": false
+    },
+    {
+      "id": "pub-mxk97gcp-db1f4d",
+      "publishedAt": "2026-12-12T10:10:15.049Z",
+      "summary": "Published 1 update(s) to student site.",
+      "gitCommitted": false,
+      "gitPushed": false
+    },
+    {
+      "id": "pub-initial",
+      "publishedAt": "2026-12-12T09:55:23.843Z",
+      "summary": "Initialized file-based content with Classes 6–9 (including 9 standardized chapters for Classes 8 and 9).",
+      "gitCommitted": false,
+      "gitPushed": false
+    }
+  ]
+}
