@@ -47,7 +47,7 @@ const VISION = [
 ];
 /* GeoGebra Manual PDFs: ONE manual card per class/term. Class 6 & 7 have one per TERM (shown after a term is selected).
    List the available PDF files for each class/term. Left empty = the Manual card shows "PDF not added yet". */
-const MANUALS = {
+let MANUALS = {
   6: {
     1: [
       { title: "6th Standard Manual", url: "manuals/6th Standard Manual.pdf" }
@@ -77,7 +77,7 @@ const MANUALS = {
   ]
 };
 /* Term / syllabus navigation options per class (Class 6 & 7 have 3 terms; Class 8 uses Full Syllabus; Class 9 shows chapters directly). */
-const TERM_OPTIONS = {
+let TERM_OPTIONS = {
   6: [
     { id: 1, label: "Term 1" },
     { id: 2, label: "Term 2" },
@@ -99,7 +99,7 @@ const VIDEO_LEVELS = [
   { key: "high", label: "High Level" }
 ];
 /* Special back-matter / reference entries from the syllabus spreadsheet (kept distinct from numbered teaching chapters). */
-const REFERENCE_SECTIONS = {
+let REFERENCE_SECTIONS = {
   "6-3": [
     {
       "title": "Answers",
@@ -127,7 +127,7 @@ const REFERENCE_SECTIONS = {
    - a file path string, e.g. "src/Videos/..."
    - an object { title: "...", url: "src/Videos/..." }
    - an array of strings or { title, url } objects */
-const LESSONS = [
+let LESSONS = [
   {
     "cls": 6,
     "term": 1,
@@ -691,9 +691,9 @@ const LESSONS = [
     "cls": 8,
     "term": "full",
     "no": 1,
-    "title": "Numbers",
-    "topic": "Number System",
-    "image": "src/cards/number-system.svg",
+    "title": "Set Language",
+    "topic": "Set Language",
+    "image": "src/cards/default.svg",
     "desc": "",
     "levels": {
       "low": null,
@@ -706,9 +706,9 @@ const LESSONS = [
     "cls": 8,
     "term": "full",
     "no": 2,
-    "title": "Measurements",
-    "topic": "Mensuration",
-    "image": "src/cards/mensuration.svg",
+    "title": "Real Numbers",
+    "topic": "Number System",
+    "image": "src/cards/number-system.svg",
     "desc": "",
     "levels": {
       "low": null,
@@ -757,21 +757,6 @@ const LESSONS = [
     "cls": 8,
     "term": "full",
     "no": 4,
-    "title": "Life Mathematics",
-    "topic": "Number System",
-    "image": "src/cards/number-system.svg",
-    "desc": "",
-    "levels": {
-      "low": null,
-      "medium": null,
-      "high": null
-    },
-    "added": ""
-  },
-  {
-    "cls": 8,
-    "term": "full",
-    "no": 5,
     "title": "Geometry",
     "topic": "Geometry",
     "image": "src/cards/geometry.svg",
@@ -786,7 +771,52 @@ const LESSONS = [
   {
     "cls": 8,
     "term": "full",
+    "no": 5,
+    "title": "Coordinate Geometry",
+    "topic": "Geometry",
+    "image": "src/cards/geometry.svg",
+    "desc": "",
+    "levels": {
+      "low": null,
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 8,
+    "term": "full",
     "no": 6,
+    "title": "Trigonometry",
+    "topic": "Trigonometry",
+    "image": "src/cards/default.svg",
+    "desc": "",
+    "levels": {
+      "low": null,
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 8,
+    "term": "full",
+    "no": 7,
+    "title": "Mensuration",
+    "topic": "Mensuration",
+    "image": "src/cards/mensuration.svg",
+    "desc": "",
+    "levels": {
+      "low": null,
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 8,
+    "term": "full",
+    "no": 8,
     "title": "Statistics",
     "topic": "Statistics",
     "image": "src/cards/statistics.svg",
@@ -801,9 +831,9 @@ const LESSONS = [
   {
     "cls": 8,
     "term": "full",
-    "no": 7,
-    "title": "Information Processing",
-    "topic": "Information Processing",
+    "no": 9,
+    "title": "Probability",
+    "topic": "Probability",
     "image": "src/cards/default.svg",
     "desc": "",
     "levels": {
@@ -816,12 +846,12 @@ const LESSONS = [
   {
     "cls": 9,
     "no": 1,
-    "title": "Remainder Theorem",
-    "topic": "Geometry",
-    "image": "src/cards/geometry.svg",
-    "desc": "Finding remainders when dividing polynomials",
+    "title": "Set Language",
+    "topic": "Set Language",
+    "image": "src/cards/default.svg",
+    "desc": "",
     "levels": {
-      "low": "/src/Videos/Class_9/class_9_video_5.mp4",
+      "low": null,
       "medium": null,
       "high": null
     },
@@ -830,12 +860,12 @@ const LESSONS = [
   {
     "cls": 9,
     "no": 2,
-    "title": "Factorisation",
-    "topic": "Geometry",
-    "image": "src/cards/geometry.svg",
-    "desc": "Breaking expressions into simpler factors",
+    "title": "Real Numbers",
+    "topic": "Number System",
+    "image": "src/cards/number-system.svg",
+    "desc": "",
     "levels": {
-      "low": "/src/Videos/Class_9/class_9_video_4.mp4",
+      "low": null,
       "medium": null,
       "high": null
     },
@@ -844,12 +874,33 @@ const LESSONS = [
   {
     "cls": 9,
     "no": 3,
-    "title": "Consistency of linear equations",
+    "title": "Algebra",
     "topic": "Algebra",
     "image": "src/cards/algebra.svg",
-    "desc": "Checking whether linear equations have solutions",
+    "desc": "",
     "levels": {
-      "low": "/src/Videos/Class_9/class_9_video_1.mp4",
+      "low": [
+        {
+          "title": "Remainder Theorem",
+          "url": "/src/Videos/Class_9/class_9_video_5.mp4"
+        },
+        {
+          "title": "Factorisation",
+          "url": "/src/Videos/Class_9/class_9_video_4.mp4"
+        },
+        {
+          "title": "Consistency of linear equations",
+          "url": "/src/Videos/Class_9/class_9_video_1.mp4"
+        },
+        {
+          "title": "Factor theorem",
+          "url": "/src/Videos/Class_9/class_9_video_3.mp4"
+        },
+        {
+          "title": "Cross Multiplication",
+          "url": "/src/Videos/Class_9/class_9_video_2.mp4"
+        }
+      ],
       "medium": null,
       "high": null
     },
@@ -858,12 +909,12 @@ const LESSONS = [
   {
     "cls": 9,
     "no": 4,
-    "title": "Factor theorem",
+    "title": "Geometry",
     "topic": "Geometry",
     "image": "src/cards/geometry.svg",
-    "desc": "Using factors to solve polynomial expressions",
+    "desc": "",
     "levels": {
-      "low": "/src/Videos/Class_9/class_9_video_3.mp4",
+      "low": null,
       "medium": null,
       "high": null
     },
@@ -872,12 +923,68 @@ const LESSONS = [
   {
     "cls": 9,
     "no": 5,
-    "title": "Cross Multiplication",
+    "title": "Coordinate Geometry",
     "topic": "Geometry",
     "image": "src/cards/geometry.svg",
-    "desc": "Solving equations using cross multiplication",
+    "desc": "",
     "levels": {
-      "low": "/src/Videos/Class_9/class_9_video_2.mp4",
+      "low": null,
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 9,
+    "no": 6,
+    "title": "Trigonometry",
+    "topic": "Trigonometry",
+    "image": "src/cards/default.svg",
+    "desc": "",
+    "levels": {
+      "low": null,
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 9,
+    "no": 7,
+    "title": "Mensuration",
+    "topic": "Mensuration",
+    "image": "src/cards/mensuration.svg",
+    "desc": "",
+    "levels": {
+      "low": null,
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 9,
+    "no": 8,
+    "title": "Statistics",
+    "topic": "Statistics",
+    "image": "src/cards/statistics.svg",
+    "desc": "",
+    "levels": {
+      "low": null,
+      "medium": null,
+      "high": null
+    },
+    "added": ""
+  },
+  {
+    "cls": 9,
+    "no": 9,
+    "title": "Probability",
+    "topic": "Probability",
+    "image": "src/cards/default.svg",
+    "desc": "",
+    "levels": {
+      "low": null,
       "medium": null,
       "high": null
     },
@@ -1083,7 +1190,9 @@ const WORKSHOPS = [
 
 const $ = s => document.querySelector(s), esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const TBD = '<span class="editable">Content to be added by the MEDHA team.</span>';
-const CLASSES = [6, 7, 8, 9];
+let CLASSES = [6, 7, 8, 9];
+let CLASS_META = {};
+let CHAPTER_MANUALS = {};
 let state = { cls: null, term: null, chapter: null };
 
 /* header, logo, footer */
@@ -1143,12 +1252,21 @@ $("#contactGrid").innerHTML = [
 }).join("");
 
 /* lessons */
-const termLabel = t => t === "full" ? "Full Syllabus" : (t ? "Term " + t : "");
-const label = l => "Class " + l.cls + (l.term ? " · " + termLabel(l.term) : "");
+const classNameOf = c => (CLASS_META[c] && CLASS_META[c].name) ? CLASS_META[c].name : ("Class " + c);
+const termLabel = (t, c) => {
+  if (t === "full") return "Full Syllabus";
+  if (!t) return "";
+  if (c !== undefined && c !== null && TERM_OPTIONS[c]) {
+    const found = TERM_OPTIONS[c].find(o => String(o.id) === String(t));
+    if (found && found.label) return found.label;
+  }
+  return /^\d+$/.test(String(t)) ? "Term " + t : String(t);
+};
+const label = l => classNameOf(l.cls) + (l.term ? " · " + termLabel(l.term, l.cls) : "");
 const levelLabelOf = key => (VIDEO_LEVELS.find(v => v.key === key) || { label: key }).label;
 const cleanPath = p => {
   if (!p || typeof p !== "string") return p;
-  let s = p.startsWith("/src/") ? p.slice(1) : p;
+  let s = (p.startsWith("/src/") || p.startsWith("/manuals/") || p.startsWith("/videos/")) ? p.slice(1) : p;
   if (s === "src/Videos/Class_6/Class_6_Video4.mp4") return "src/Videos/Class_6/class_6_ Video4.mp4";
   if (s === "src/Videos/Class_7_Term1/Class_7_Term1_Video2.mp4") return "src/Videos/Class_7_Term1/Class7_Term1_Video2.mp4";
   return s;
@@ -1201,8 +1319,12 @@ function lessonCard(l, index = 0) {
     const badge = available ? (lvVids.length > 1 ? `${lvVids.length} videos` : "Available") : "Not added yet";
     return `<button type="button" class="level-btn ${available ? "is-available" : "is-unavailable"}" data-level-lesson="${idx}" data-level-key="${lv.key}" aria-label="${esc(lv.label)} for Chapter ${l.no}: ${esc(l.title)} (${badge})"><span class="level-name"><span class="level-dot" aria-hidden="true"></span>${esc(lv.label)}</span><span class="level-status">${available ? "▶ " + badge : badge}</span></button>`;
   }).join("");
+  const chManuals = (l.id && CHAPTER_MANUALS[l.id]) ? CHAPTER_MANUALS[l.id] : [];
+  const chManualBtn = chManuals.length
+    ? `<button type="button" class="level-btn is-available" data-chapter-manual="${idx}" aria-label="Chapter Manual for Chapter ${l.no}: ${esc(l.title)} (${chManuals.length} PDF)"><span class="level-name"><span class="level-dot" aria-hidden="true"></span>GeoGebra Manual</span><span class="level-status">📄 ${chManuals.length} PDF${chManuals.length === 1 ? "" : "s"}</span></button>`
+    : "";
   return `<article class="card chapter-card${isOpen ? " is-open" : ""}" data-chapter-idx="${idx}" style="--card-index:${index};animation-delay:${delay}s"><div class="thumb" style="background-image:linear-gradient(180deg,rgba(18,18,43,.18),rgba(18,18,43,.55)),url('${esc(t)}')">${l.duration ? `<span class="dur">${esc(l.duration)}</span>` : ""}</div>
- <div class="cbody"><h3>Chapter ${l.no}: ${esc(l.title)}</h3><p class="chapter-meta">${esc(label(l))}${l.desc ? " · " + esc(l.desc) : ""} · <span class="chapter-avail">${statusText}</span></p><div class="acts"><button type="button" class="btn sm geo chapter-toggle" data-chapter-toggle="${idx}" aria-expanded="${isOpen}" aria-controls="${drawerId}"><span class="chapter-toggle-label">${isOpen ? "Hide Video Levels" : "Select Video Level"}</span><span class="chapter-caret" aria-hidden="true">▾</span></button></div><div id="${drawerId}" class="level-drawer" aria-hidden="${!isOpen}"><div class="level-drawer-inner"><div class="level-list" role="group" aria-label="Video levels for Chapter ${l.no}: ${esc(l.title)}">${levelButtons}</div></div></div></div></article>`;
+ <div class="cbody"><h3>Chapter ${l.no}: ${esc(l.title)}</h3><p class="chapter-meta">${esc(label(l))}${l.desc ? " · " + esc(l.desc) : ""} · <span class="chapter-avail">${statusText}</span></p><div class="acts"><button type="button" class="btn sm geo chapter-toggle" data-chapter-toggle="${idx}" aria-expanded="${isOpen}" aria-controls="${drawerId}"><span class="chapter-toggle-label">${isOpen ? "Hide Video Levels" : "Select Video Level"}</span><span class="chapter-caret" aria-hidden="true">▾</span></button></div><div id="${drawerId}" class="level-drawer" aria-hidden="${!isOpen}"><div class="level-drawer-inner"><div class="level-list" role="group" aria-label="Video levels for Chapter ${l.no}: ${esc(l.title)}">${levelButtons}${chManualBtn}</div></div></div></div></article>`;
 }
 function getManuals(c, term) {
   let m = MANUALS[c];
@@ -1214,22 +1336,23 @@ function getManuals(c, term) {
   return m.filter(Boolean).map(item => {
     if (typeof item === "string") {
       const name = item.split("/").pop().replace(/\.pdf$/i, "").replace(/_/g, " ");
-      return { title: name, url: item };
+      return { title: name, url: cleanPath(item) };
     }
-    return item;
+    return { ...item, url: cleanPath(item.url) };
   });
 }
 function manualCard(c, term, index = 0) {
   const list = getManuals(c, term);
-  const tLbl = termLabel(term);
-  const name = tLbl ? `Class ${c} · ${tLbl}` : `Class ${c}`;
+  const cLbl = classNameOf(c);
+  const tLbl = termLabel(term, c);
+  const name = tLbl ? `${cLbl} · ${tLbl}` : cLbl;
   const btn = list.length
     ? `<button class="btn sm" data-manual="${c}" ${term !== null && term !== undefined ? `data-mterm="${esc(term)}"` : ""}>GeoGebra Manual</button>`
     : `<button class="btn sm" data-missing="manual">GeoGebra Manual</button>`;
   const delay = (Math.min(index * 0.045, 0.45)).toFixed(3);
-  const scopeDesc = term === "full" ? `all Class ${c} chapters` : (term ? `the ${tLbl} chapters of Class ${c}` : `all Class ${c} chapters`);
+  const scopeDesc = term === "full" ? `all ${cLbl} chapters` : (term ? `the ${tLbl} chapters of ${cLbl}` : `all ${cLbl} chapters`);
   return `<article class="card manual-card" style="--card-index:${index};animation-delay:${delay}s"><div class="thumb" style="background-image:linear-gradient(180deg,rgba(18,18,43,.18),rgba(18,18,43,.55)),url('src/cards/default.svg')"></div>
- <div class="cbody"><h3>${name}: GeoGebra Manual</h3><p>Step-by-step GeoGebra manual for ${scopeDesc}.</p><div class="acts">${btn}</div></div></article>`;
+ <div class="cbody"><h3>${esc(name)}: GeoGebra Manual</h3><p>Step-by-step GeoGebra manual for ${esc(scopeDesc)}.</p><div class="acts">${btn}</div></div></article>`;
 }
 function renderReferenceBox(cls, term) {
   const refs = REFERENCE_SECTIONS[`${cls}-${term}`];
@@ -1269,8 +1392,8 @@ function renderClasses() {
   $("#classes").innerHTML = CLASSES.map(c => {
     const n = LESSONS.filter(l => l.cls === c).length;
     const opts = TERM_OPTIONS[c];
-    const sub = opts ? (opts.length > 1 ? ` · ${opts.length} terms` : ` · ${opts[0].label}`) : "";
-    return `<button class="cls" data-cls="${c}" aria-pressed="${state.cls === c}"><b>Class ${c}</b><span>${n} chapter${n === 1 ? "" : "s"}${sub}</span></button>`;
+    const sub = opts && opts.length ? (opts.length > 1 ? ` · ${opts.length} terms` : ` · ${opts[0].label}`) : "";
+    return `<button class="cls" data-cls="${c}" aria-pressed="${state.cls === c}"><b>${esc(classNameOf(c))}</b><span>${n} chapter${n === 1 ? "" : "s"}${esc(sub)}</span></button>`;
   }).join("");
   if (window.observeReveals) window.observeReveals();
 }
@@ -1278,13 +1401,14 @@ function renderResults() {
   positionResults();
   const q = $("#q").value.trim().toLowerCase(), box = $("#results"); let list, head = "";
   if (q) {
-    list = LESSONS.filter(l => (l.title + " " + (l.topic || "") + " " + (l.desc || "") + " class " + l.cls + " " + termLabel(l.term)).toLowerCase().includes(q));
+    list = LESSONS.filter(l => (l.title + " " + (l.topic || "") + " " + (l.desc || "") + " " + classNameOf(l.cls) + " " + termLabel(l.term, l.cls)).toLowerCase().includes(q));
     head = `<div class="crumb"><b>${list.length} result${list.length === 1 ? "" : "s"} for “${esc(q)}”</b><button class="btn ghost" id="clr">Clear search</button></div>`;
   }
   else if (state.cls) {
-    head = `<div class="crumb"><button class="btn ghost" id="back">← Back to all classes</button><b>Class ${state.cls} chapters</b></div>`;
+    const cLbl = classNameOf(state.cls);
+    head = `<div class="crumb"><button class="btn ghost" id="back">← Back to all classes</button><b>${esc(cLbl)} chapters</b></div>`;
     const opts = TERM_OPTIONS[state.cls];
-    if (opts) {
+    if (opts && opts.length) {
       const tabsClass = opts.length === 1 ? "tabs tabs-single" : "tabs";
       head += `<div class="${tabsClass}" role="group" aria-label="Term or syllabus">` + opts.map(o => {
         const count = LESSONS.filter(l => l.cls === state.cls && String(l.term) === String(o.id)).length;
@@ -1293,16 +1417,16 @@ function renderResults() {
       }).join("") + `</div>`;
       if (!state.term) {
         const promptText = opts.length === 1
-          ? `Select ${opts[0].label} to see the Class ${state.cls} chapters.`
-          : `Select Term 1, Term 2 or Term 3 to see the Class ${state.cls} chapters.`;
-        box.innerHTML = head + `<div class="empty">${promptText}</div>`;
+          ? `Select ${opts[0].label} to see the ${cLbl} chapters.`
+          : `Select a term to see the ${cLbl} chapters.`;
+        box.innerHTML = head + `<div class="empty">${esc(promptText)}</div>`;
         positionResults();
         return;
       }
     }
-    list = LESSONS.filter(l => l.cls === state.cls && (!opts || String(l.term) === String(state.term)));
+    list = LESSONS.filter(l => l.cls === state.cls && (!(opts && opts.length) || String(l.term) === String(state.term)));
   } else { box.innerHTML = '<div class="empty">Select a class above to view its chapters.</div>'; positionResults(); return }
-  const showExtras = !q && state.cls && (!TERM_OPTIONS[state.cls] || state.term);
+  const showExtras = !q && state.cls && (!(TERM_OPTIONS[state.cls] && TERM_OPTIONS[state.cls].length) || state.term);
   const mc = showExtras ? manualCard(state.cls, state.term, list.length) : "";
   const refHtml = showExtras ? renderReferenceBox(state.cls, state.term) : "";
   box.innerHTML = head + (list.length || mc ? `<div class="grid">${list.map((l, i) => lessonCard(l, i)).join("")}${mc}</div>${refHtml}` : '<div class="empty">No chapters found. Try another word or select a class.</div>');
@@ -1350,6 +1474,10 @@ function toggleChapterCard(card) {
 document.addEventListener("click", e => {
   const lvBtn = e.target.closest(".level-btn");
   if (lvBtn) {
+    if (lvBtn.dataset.chapterManual !== undefined) {
+      openChapterManuals(+lvBtn.dataset.chapterManual);
+      return;
+    }
     openVideoModal(+lvBtn.dataset.levelLesson, lvBtn.dataset.levelKey);
     return;
   }
@@ -1389,6 +1517,20 @@ dlg.addEventListener("close", () => {
 document.addEventListener("keydown", e => {
   if (e.key === "Escape" && dlg.open) dlg.close();
 });
+function renderVideoPlayer(url, title) {
+  const raw = String(url || "").trim();
+  const gdMatch = raw.match(/^https?:\/\/drive\.google\.com\/file\/d\/([^/?#]+)/i);
+  if (gdMatch) {
+    const embedUrl = `https://drive.google.com/file/d/${gdMatch[1]}/preview`;
+    return `<div class="player"><iframe src="${esc(embedUrl)}" title="${esc(title || "Video Player")}" allow="autoplay; fullscreen" allowfullscreen></iframe></div>`;
+  }
+  const ytMatch = raw.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([A-Za-z0-9_-]{6,})/i);
+  if (ytMatch) {
+    const embedUrl = `https://www.youtube.com/embed/${ytMatch[1]}`;
+    return `<div class="player"><iframe src="${esc(embedUrl)}" title="${esc(title || "Video Player")}" allow="autoplay; fullscreen; encrypted-media" allowfullscreen></iframe></div>`;
+  }
+  return `<div class="player player-video"><video src="${esc(raw)}" controls autoplay playsinline preload="metadata"></video></div>`;
+}
 function openVideoModal(idx, levelKey = "low") {
   const l = LESSONS[idx];
   if (!l) return;
@@ -1403,7 +1545,7 @@ function openVideoModal(idx, levelKey = "low") {
   }
   if (vids.length === 1) {
     $("#dt").textContent = `${label(l)} · Chapter ${l.no}: ${l.title} – ${lvName}`;
-    $("#dm").innerHTML = `<div class="player player-video"><video src="${esc(vids[0].url)}" controls autoplay playsinline preload="metadata"></video></div>`;
+    $("#dm").innerHTML = renderVideoPlayer(vids[0].url, vids[0].title);
     const subTitle = vids[0].title && vids[0].title !== "Video 1" ? vids[0].title : (l.desc || l.title);
     $("#dd").innerHTML = `<p style="margin:0;color:var(--muted);font-size:.92rem">${esc(subTitle)}</p>`;
     dlg.showModal();
@@ -1432,7 +1574,7 @@ function playChapterVideo(lessonIdx, videoIdx, levelKey = "low") {
   const current = vids[videoIdx];
   if (!current) return;
   $("#dt").textContent = `${label(l)} · Chapter ${l.no}: ${l.title} (${lvName}) – ${current.title}`;
-  $("#dm").innerHTML = `<div class="player player-video"><video src="${esc(current.url)}" controls autoplay playsinline preload="metadata"></video></div>`;
+  $("#dm").innerHTML = renderVideoPlayer(current.url, current.title);
   $("#dd").innerHTML = `
     <p style="margin:0 0 10px;color:var(--muted);font-size:.88rem">Available ${esc(lvName)} videos for this chapter:</p>
     <div class="video-list" style="display:flex;flex-direction:column;gap:8px">
@@ -1445,16 +1587,25 @@ function playChapterVideo(lessonIdx, videoIdx, levelKey = "low") {
     </div>
   `;
 }
-function openManuals(c, term) {
-  const tLbl = termLabel(term);
-  const name = tLbl ? `Class ${c} · ${tLbl}` : `Class ${c}`;
-  const list = getManuals(c, term);
-  $("#dt").textContent = `${name}: GeoGebra Manual`;
+function renderManualDialog(heading, list) {
+  $("#dt").textContent = heading;
   $("#dm").innerHTML = "";
   $("#dd").innerHTML = list.length
-    ? `<p style="margin:0 0 12px;color:var(--muted);font-size:.92rem">Select a manual to open it in the PDF viewer:</p><div style="display:flex;flex-direction:column;gap:10px">${list.map(m => `<a class="btn sm" href="${esc(m.url)}" target="_blank" rel="noopener" style="text-align:left;display:flex;align-items:center;justify-content:space-between"><span>📄 ${esc(m.title)}</span><span style="font-size:.82rem;font-weight:600;opacity:.85">Open PDF ↗</span></a>`).join("")}</div>`
+    ? `<p style="margin:0 0 12px;color:var(--muted);font-size:.92rem">Select a manual to open it in the PDF viewer:</p><div style="display:flex;flex-direction:column;gap:10px">${list.map(m => `<a class="btn sm" href="${esc(cleanPath(m.url))}" target="_blank" rel="noopener" style="text-align:left;display:flex;align-items:center;justify-content:space-between"><span>📄 ${esc(m.title)}</span><span style="font-size:.82rem;font-weight:600;opacity:.85">Open PDF ↗</span></a>`).join("")}</div>`
     : `<div class="empty">No manuals available for this class.</div>`;
   dlg.showModal();
+}
+function openChapterManuals(idx) {
+  const l = LESSONS[idx];
+  if (!l || !l.id) return;
+  const list = CHAPTER_MANUALS[l.id] || [];
+  renderManualDialog(`${label(l)} · Chapter ${l.no}: ${l.title} – Manual`, list);
+}
+function openManuals(c, term) {
+  const cLbl = classNameOf(c);
+  const tLbl = termLabel(term, c);
+  const name = tLbl ? `${cLbl} · ${tLbl}` : cLbl;
+  renderManualDialog(`${name}: GeoGebra Manual`, getManuals(c, term));
 }
 function openMissing(k) {
   $("#dt").textContent = k === "manual" ? "GeoGebra Manual" : "GeoGebra Demo Video";
@@ -1929,6 +2080,118 @@ function openMissing(k) {
   if (mq) (mq.addEventListener ? mq.addEventListener("change", e => { if (!saved()) apply(e.matches ? "dark" : "light") }) : mq.addListener(e => { if (!saved()) apply(e.matches ? "dark" : "light") }));
 })();
 renderClasses(); renderResults(); renderRecent();
+
+/* ---- File-based CMS integration: dynamically load published content from data/content.json ---- */
+(function loadDynamicContent() {
+  if (typeof fetch !== "function") return;
+
+  const isPublished = item => !item || !item.status || item.status === "published";
+  const byOrder = (a, b) => ((a.order ?? 9999) - (b.order ?? 9999)) || ((a.no ?? 9999) - (b.no ?? 9999));
+
+  function applyContentData(data) {
+    if (!data || !Array.isArray(data.classes) || !Array.isArray(data.chapters)) return;
+
+    const pubClasses = data.classes.filter(isPublished).slice().sort(byOrder);
+    if (pubClasses.length) {
+      CLASSES = pubClasses.map(c => c.cls);
+      const nextMeta = {};
+      pubClasses.forEach(c => { nextMeta[c.cls] = c; });
+      CLASS_META = nextMeta;
+      const maxCls = Math.max(...CLASSES);
+      if (maxCls > 9) {
+        document.querySelectorAll("[data-tagline]").forEach(e => { e.textContent = `Mathematics · Classes 6–${maxCls}`; });
+      }
+    }
+
+    const nextTerms = {};
+    if (Array.isArray(data.terms)) {
+      data.terms.filter(isPublished).slice().sort(byOrder).forEach(t => {
+        if (!nextTerms[t.cls]) nextTerms[t.cls] = [];
+        nextTerms[t.cls].push({ id: t.termKey, label: t.label });
+      });
+    }
+    TERM_OPTIONS = nextTerms;
+
+    const mapLevelVideos = arr => {
+      if (!Array.isArray(arr)) return arr || null;
+      const pub = arr.filter(isPublished).slice().sort(byOrder);
+      return pub.length ? pub.map(v => ({ title: v.title, url: v.url })) : null;
+    };
+
+    LESSONS = data.chapters.filter(isPublished).slice().sort(byOrder).map(ch => ({
+      id: ch.id,
+      cls: ch.cls,
+      term: ch.termKey === undefined ? null : ch.termKey,
+      no: ch.no,
+      title: ch.title,
+      topic: ch.topic || "",
+      image: ch.image || "src/cards/default.svg",
+      desc: ch.desc || "",
+      added: ch.added || "",
+      levels: {
+        low: mapLevelVideos(ch.levels && ch.levels.low),
+        medium: mapLevelVideos(ch.levels && ch.levels.medium),
+        high: mapLevelVideos(ch.levels && ch.levels.high)
+      }
+    }));
+
+    const nextManuals = {};
+    const nextChapterManuals = {};
+    if (Array.isArray(data.manuals)) {
+      data.manuals.filter(isPublished).slice().sort(byOrder).forEach(m => {
+        if (m.chapterId) {
+          if (!nextChapterManuals[m.chapterId]) nextChapterManuals[m.chapterId] = [];
+          nextChapterManuals[m.chapterId].push({ title: m.title, url: m.url });
+          return;
+        }
+        const cls = m.cls;
+        if (m.termKey !== null && m.termKey !== undefined && m.termKey !== "") {
+          if (!nextManuals[cls] || Array.isArray(nextManuals[cls])) {
+            const existing = Array.isArray(nextManuals[cls]) ? nextManuals[cls] : [];
+            nextManuals[cls] = {};
+            if (existing.length && nextTerms[cls] && nextTerms[cls][0]) {
+              nextManuals[cls][nextTerms[cls][0].id] = existing;
+            }
+          }
+          if (!nextManuals[cls][m.termKey]) nextManuals[cls][m.termKey] = [];
+          nextManuals[cls][m.termKey].push({ title: m.title, url: m.url });
+        } else {
+          if (!nextManuals[cls]) nextManuals[cls] = [];
+          if (Array.isArray(nextManuals[cls])) {
+            nextManuals[cls].push({ title: m.title, url: m.url });
+          } else {
+            if (!nextManuals[cls].default) nextManuals[cls].default = [];
+            nextManuals[cls].default.push({ title: m.title, url: m.url });
+          }
+        }
+      });
+    }
+    MANUALS = nextManuals;
+    CHAPTER_MANUALS = nextChapterManuals;
+
+    if (data.referenceSections && typeof data.referenceSections === "object") {
+      REFERENCE_SECTIONS = data.referenceSections;
+    }
+
+    if (state.cls !== null && !CLASSES.includes(state.cls)) {
+      state.cls = null;
+      state.term = null;
+      state.chapter = null;
+    }
+    renderClasses();
+    renderResults();
+    renderRecent();
+    window.__MEDHA_DATA_SOURCE__ = "content.json";
+    window.__MEDHA_PUBLISHED_AT__ = data.publishedAt || "";
+  }
+
+  window.MEDHA_APPLY_CONTENT = applyContentData;
+
+  fetch("data/content.json?v=" + Date.now(), { cache: "no-store" })
+    .then(res => (res.ok ? res.json() : null))
+    .then(data => { if (data) applyContentData(data); })
+    .catch(() => { /* fallback embedded data remains active (e.g. offline/file://) */ });
+})();
 
 /* ---- Scroll progress bar & active navigation highlight ---- */
 (function scrollAndNav() {
