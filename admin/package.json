@@ -2,10 +2,11 @@
   "name": "medha-admin",
   "version": "1.0.0",
   "private": true,
-  "description": "MEDHA Admin Panel serverless & local backend",
+  "description": "MEDHA Admin Panel Vercel Node.js & local CMS backend",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "dev": "node local-server.js",
+    "start": "node local-server.js"
   },
   "dependencies": {
     "@vercel/blob": "^2.9.0"

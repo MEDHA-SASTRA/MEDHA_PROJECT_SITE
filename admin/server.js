@@ -6,8 +6,14 @@ const path = require("path");
 const adminHandler = require("./lib/admin-handler");
 
 const { ADMIN_DIR, PROJECT_ROOT, safeResolveInside } = adminHandler;
-const HOST = process.env.MEDHA_ADMIN_HOST || "127.0.0.1";
-const PORT = Number(process.env.MEDHA_ADMIN_PORT || 3030);
+const IS_VERCEL = process.env.VERCEL === "1" || process.env.VERCEL === "true";
+
+// Explicit static paths ensure Vercel's Node File Tracer bundles all admin UI assets into /var/task/admin
+const BUNDLED_ADMIN_FILES = {
+  html: path.join(__dirname, "index.html"),
+  css: path.join(__dirname, "admin.css"),
+  js: path.join(__dirname, "admin.js")
+};
 
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -28,6 +34,25 @@ const MIME_TYPES = {
   ".txt": "text/plain; charset=utf-8"
 };
 
+const FAVICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#14206b"/><text x="32" y="45" text-anchor="middle" font-size="38" font-family="Georgia,serif" font-weight="bold" fill="#fff">∑</text></svg>';
+
+function sendSmallStaticFile(req, res, absPath) {
+  if (!fs.existsSync(absPath) || !fs.statSync(absPath).isFile()) {
+    res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+    return res.end("Not found");
+  }
+  const ext = path.extname(absPath).toLowerCase();
+  const mime = MIME_TYPES[ext] || "application/octet-stream";
+  const body = fs.readFileSync(absPath);
+  res.writeHead(200, {
+    "Content-Length": body.length,
+    "Content-Type": mime,
+    "Cache-Control": ext === ".json" ? "no-store" : "no-cache, must-revalidate"
+  });
+  if ((req.method || "GET").toUpperCase() === "HEAD") return res.end();
+  return res.end(body);
+}
+
 function serveStaticFile(req, res, absPath) {
   if (!fs.existsSync(absPath) || !fs.statSync(absPath).isFile()) {
     res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
@@ -37,7 +62,7 @@ function serveStaticFile(req, res, absPath) {
   const ext = path.extname(absPath).toLowerCase();
   const mime = MIME_TYPES[ext] || "application/octet-stream";
 
-  const range = req.headers.range;
+  const range = req.headers && req.headers.range;
   if (range && (ext === ".mp4" || ext === ".webm" || ext === ".mov" || ext === ".m4v")) {
     const match = /^bytes=(\d*)-(\d*)$/.exec(range);
     if (match) {
@@ -63,25 +88,57 @@ function serveStaticFile(req, res, absPath) {
     "Accept-Ranges": "bytes",
     "Cache-Control": ext === ".json" ? "no-store" : "no-cache"
   });
-  fs.createReadStream(absPath).pipe(res);
+  if ((req.method || "GET").toUpperCase() === "HEAD") return res.end();
+  return fs.createReadStream(absPath).pipe(res);
 }
 
-const server = http.createServer(async (req, res) => {
+/**
+ * Primary Vercel Node.js serverless handler & shared HTTP request handler.
+ */
+async function appHandler(req, res) {
   try {
-    const parsedUrl = new URL(req.url, `http://${req.headers.host || "localhost"}`);
-    const pathname = decodeURIComponent(parsedUrl.pathname);
+    const rawUrl = req.url || "/";
+    const host = (req.headers && req.headers.host) || "localhost";
+    const parsedUrl = new URL(rawUrl, `http://${host}`);
+    const pathname = decodeURIComponent(parsedUrl.pathname || "/");
 
     if (pathname.startsWith("/api/")) {
       return await adminHandler.handleApi(req, res, parsedUrl);
     }
 
-    // Security blocks: never serve secrets, git metadata, or server source over HTTP
+    // Lightweight favicon handling (prevents unnecessary 404/500 logs)
+    if (pathname === "/favicon.ico") {
+      res.writeHead(204, { "Cache-Control": "public, max-age=86400" });
+      return res.end();
+    }
+    if (pathname === "/favicon.svg") {
+      const buf = Buffer.from(FAVICON_SVG, "utf8");
+      res.writeHead(200, {
+        "Content-Type": "image/svg+xml",
+        "Content-Length": buf.length,
+        "Cache-Control": "public, max-age=86400"
+      });
+      return res.end((req.method || "GET").toUpperCase() === "HEAD" ? undefined : buf);
+    }
+
+    // Security blocks: never serve secrets, git metadata, config, or backend code over HTTP
     const lower = pathname.toLowerCase();
     if (
       lower.includes("/.git") ||
       lower.includes(".admin-auth.json") ||
       lower.includes("/.env") ||
+      lower.startsWith("/lib/") ||
+      lower.startsWith("/api") ||
+      lower === "/server.js" ||
+      lower === "/server.cjs" ||
+      lower === "/local-server.js" ||
+      lower === "/package.json" ||
+      lower === "/package-lock.json" ||
+      lower === "/vercel.json" ||
+      lower === "/deployment.md" ||
       lower === "/admin/server.js" ||
+      lower === "/admin/server.cjs" ||
+      lower === "/admin/local-server.js" ||
       lower === "/admin/lib/admin-handler.js" ||
       lower === "/admin/api/index.js" ||
       lower === "/.gitignore"
@@ -90,13 +147,28 @@ const server = http.createServer(async (req, res) => {
       return res.end("Forbidden");
     }
 
-    // Admin website routes
+    // Admin static assets (supports both Vercel root `/` and local `/admin/`)
+    if (IS_VERCEL) {
+      if (pathname === "/" || pathname === "/index.html" || pathname === "/admin" || pathname === "/admin/" || pathname === "/admin/index.html") {
+        return sendSmallStaticFile(req, res, BUNDLED_ADMIN_FILES.html);
+      }
+      if (pathname === "/admin.css" || pathname === "/admin/admin.css") {
+        return sendSmallStaticFile(req, res, BUNDLED_ADMIN_FILES.css);
+      }
+      if (pathname === "/admin.js" || pathname === "/admin/admin.js") {
+        return sendSmallStaticFile(req, res, BUNDLED_ADMIN_FILES.js);
+      }
+      res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+      return res.end("Not found");
+    }
+
+    // Local development routes
     if (pathname === "/admin") {
       res.writeHead(302, { Location: "/admin/" });
       return res.end();
     }
     if (pathname === "/admin/") {
-      return serveStaticFile(req, res, path.join(ADMIN_DIR, "index.html"));
+      return serveStaticFile(req, res, BUNDLED_ADMIN_FILES.html);
     }
     if (pathname.startsWith("/admin/")) {
       const safeAdmin = safeResolveInside(ADMIN_DIR, pathname.slice("/admin/".length));
@@ -107,7 +179,7 @@ const server = http.createServer(async (req, res) => {
       return serveStaticFile(req, res, safeAdmin);
     }
 
-    // Student website preview & media assets
+    // Local student website preview & media assets
     const rel = pathname === "/" ? "index.html" : pathname.replace(/^[/\\]+/, "");
     const safeProject = safeResolveInside(PROJECT_ROOT, rel);
     if (!safeProject) {
@@ -124,20 +196,35 @@ const server = http.createServer(async (req, res) => {
       res.end();
     }
   }
+}
+
+// Expose both CommonJS function export and .default for Vercel /var/task/admin/server.cjs interop
+appHandler.default = appHandler;
+appHandler.readContent = adminHandler.readContent;
+appHandler.saveContent = adminHandler.saveContent;
+appHandler.DATA_FILE = adminHandler.DATA_FILE;
+appHandler.analyticsStore = adminHandler.analyticsStore;
+appHandler.createServer = () => http.createServer(appHandler);
+
+let cachedLocalServer = null;
+Object.defineProperty(appHandler, "server", {
+  enumerable: true,
+  configurable: true,
+  get() {
+    if (!cachedLocalServer) cachedLocalServer = http.createServer(appHandler);
+    return cachedLocalServer;
+  }
 });
 
-if (require.main === module) {
-  server.listen(PORT, HOST, () => {
+// Only start a local listener if invoked directly outside Vercel
+if (require.main === module && !IS_VERCEL) {
+  const HOST = process.env.MEDHA_ADMIN_HOST || "127.0.0.1";
+  const PORT = Number(process.env.MEDHA_ADMIN_PORT || 3030);
+  appHandler.server.listen(PORT, HOST, () => {
     console.log(`MEDHA Local CMS & Preview Server running:`);
     console.log(`  Admin Panel:     http://${HOST}:${PORT}/admin/`);
     console.log(`  Student Preview: http://${HOST}:${PORT}/`);
   });
 }
 
-module.exports = {
-  server,
-  readContent: adminHandler.readContent,
-  saveContent: adminHandler.saveContent,
-  DATA_FILE: adminHandler.DATA_FILE,
-  analyticsStore: adminHandler.analyticsStore
-};
+module.exports = appHandler;

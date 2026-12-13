@@ -24,9 +24,10 @@ Configure at least one shared persistent storage provider (matching the Admin pr
 ## 2. Admin Panel (Separate Protected Site)
 
 - **Root Directory:** `admin`
-- **Framework Preset:** `Other`
-- **Build Command:** *(empty; Vercel installs `admin/package.json` automatically)*
-- **Output Directory:** *(empty)*
+- **Framework Preset:** `Node.js` *(auto-detected via `admin/package.json` & `admin/server.js`)*
+- **Install Command:** *(Default — runs `npm install` inside `admin/`)*
+- **Build Command:** *(Default / Leave empty)*
+- **Output Directory:** *(Default / Leave empty)*
 
 ### Environment Variables (Admin Project)
 | Variable | Required | Purpose |
@@ -49,7 +50,8 @@ Configure at least one shared persistent storage provider (matching the Admin pr
 ## 3. Local Development
 
 ```bash
-node admin/server.js
+node admin/local-server.js
+# or inside admin/: npm start
 ```
 
 - Student Preview: `http://127.0.0.1:3030/`
