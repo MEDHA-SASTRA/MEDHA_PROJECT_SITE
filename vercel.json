@@ -18,6 +18,14 @@
       "destination": "/api/deny"
     },
     {
+      "source": "/.env.example",
+      "destination": "/api/deny"
+    },
+    {
+      "source": "/DEPLOYMENT.md",
+      "destination": "/api/deny"
+    },
+    {
       "source": "/api/analytics/:action",
       "destination": "/api/analytics?action=:action"
     }

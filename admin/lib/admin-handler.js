@@ -768,13 +768,13 @@ async function getSafeDeployConfigAsync() {
     try { overrides = (await cloudGetJson("medha:cms:deploy_config", "cms/deploy-config.json")) || {}; } catch {}
   }
   const liveUrl = (overrides.liveUrl || process.env.MEDHA_LIVE_URL || "").trim().replace(/\/+$/, "");
-  const vercelProjectId = (overrides.vercelProjectId || process.env.VERCEL_STUDENT_PROJECT_ID || process.env.VERCEL_PROJECT_ID || "").trim();
-  const vercelTeamId = (overrides.vercelTeamId || process.env.VERCEL_TEAM_ID || "").trim();
+  const vercelProjectId = (overrides.vercelProjectId || process.env.MEDHA_STUDENT_PROJECT_ID || "").trim();
+  const vercelTeamId = (overrides.vercelTeamId || process.env.MEDHA_VERCEL_TEAM_ID || "").trim();
   return {
     liveUrl,
     vercelProjectId,
     vercelTeamId,
-    hasVercelToken: Boolean((process.env.VERCEL_TOKEN || "").trim()),
+    hasVercelToken: Boolean((process.env.MEDHA_VERCEL_TOKEN || "").trim()),
     hasGithubToken: Boolean((process.env.GITHUB_TOKEN || "").trim()),
     githubRepo: (process.env.GITHUB_REPO || "").trim(),
     githubBranch: (process.env.GITHUB_BRANCH || "main").trim()
@@ -926,7 +926,7 @@ async function runPublishJobLocal(job, { commitMessage, commitAndPush }) {
     if (pushOut) job.gitOutput += pushOut + "\n";
     setStage(job, "push", "done", `Pushed ${job.shortSha} to origin/${repoMeta.branch}.`);
 
-    const vercelToken = (process.env.VERCEL_TOKEN || "").trim();
+    const vercelToken = (process.env.MEDHA_VERCEL_TOKEN || "").trim();
     const projectId = cfg.vercelProjectId;
     const teamParam = cfg.vercelTeamId ? `&teamId=${encodeURIComponent(cfg.vercelTeamId)}` : "";
     let resolvedLiveUrl = cfg.liveUrl;
@@ -944,7 +944,7 @@ async function runPublishJobLocal(job, { commitMessage, commitAndPush }) {
           dep = listRes.json.deployments.find(d => d.meta && d.meta.githubCommitSha === commitSha) || null;
           if (dep) break;
         } else if (listRes.status === 401 || listRes.status === 403) {
-          throw new Error(`Vercel API authentication failed (HTTP ${listRes.status}). Check VERCEL_TOKEN.`);
+          throw new Error(`Vercel API authentication failed (HTTP ${listRes.status}). Check MEDHA_VERCEL_TOKEN.`);
         }
         await sleep(2500);
       }
@@ -1001,7 +1001,7 @@ async function runPublishJobLocal(job, { commitMessage, commitAndPush }) {
       setStage(job, "ready", "done", `Production deployment READY${aliases.length ? ` (${aliases.join(", ")})` : ""}.`);
     } else {
       if (!resolvedLiveUrl) {
-        setStage(job, "triggered", "warning", `Pushed ${job.shortSha} to GitHub. Configure Live Student URL and VERCEL_TOKEN + VERCEL_PROJECT_ID to verify rollout.`);
+        setStage(job, "triggered", "warning", `Pushed ${job.shortSha} to GitHub. Configure Live Student URL and MEDHA_VERCEL_TOKEN + MEDHA_STUDENT_PROJECT_ID to verify rollout.`);
         job.overallStatus = "warning";
         job.finished = true;
         return;
@@ -1058,7 +1058,7 @@ async function runPublishJobLocal(job, { commitMessage, commitAndPush }) {
 async function advanceVercelPublishJob(job) {
   if (job.finished) return job;
   const cfg = await getSafeDeployConfigAsync();
-  const vercelToken = (process.env.VERCEL_TOKEN || "").trim();
+  const vercelToken = (process.env.MEDHA_VERCEL_TOKEN || "").trim();
   const projectId = cfg.vercelProjectId;
   const teamParam = cfg.vercelTeamId ? `&teamId=${encodeURIComponent(cfg.vercelTeamId)}` : "";
   let resolvedLiveUrl = cfg.liveUrl || job.productionUrl;
@@ -1078,7 +1078,7 @@ async function advanceVercelPublishJob(job) {
       );
       if (!listRes.ok) {
         if (listRes.status === 401 || listRes.status === 403) {
-          setStage(job, "triggered", "error", `Vercel API authentication failed (${listRes.status}). Check VERCEL_TOKEN.`);
+          setStage(job, "triggered", "error", `Vercel API authentication failed (${listRes.status}). Check MEDHA_VERCEL_TOKEN.`);
           job.overallStatus = "error";
           job.finished = true;
         }
@@ -1129,7 +1129,7 @@ async function advanceVercelPublishJob(job) {
   } else {
     setStage(job, "triggered", "done", `GitHub commit ${job.shortSha} pushed.`);
     if (!resolvedLiveUrl) {
-      setStage(job, "building", "warning", "Set MEDHA_LIVE_URL and VERCEL_TOKEN + VERCEL_STUDENT_PROJECT_ID to verify live Vercel rollout.");
+      setStage(job, "building", "warning", "Set MEDHA_LIVE_URL and MEDHA_VERCEL_TOKEN + MEDHA_STUDENT_PROJECT_ID to verify live Vercel rollout.");
       job.overallStatus = "warning";
       job.finished = true;
       return job;
@@ -2026,15 +2026,23 @@ async function handleApi(req, res, parsedUrl) {
       cloudUpdates.liveUrl = cleaned;
     }
     if (body.vercelProjectId !== undefined) {
-      updates.VERCEL_PROJECT_ID = String(body.vercelProjectId || "").trim();
-      cloudUpdates.vercelProjectId = updates.VERCEL_PROJECT_ID;
+      const cleanedProj = String(body.vercelProjectId || "").replace(/[\r\n]/g, "").trim();
+      if (cleanedProj && !/^[A-Za-z0-9_-]{3,80}$/.test(cleanedProj)) {
+        return sendJson(res, 400, { error: "Invalid Student Project ID format (expected prj_...)." });
+      }
+      updates.MEDHA_STUDENT_PROJECT_ID = cleanedProj;
+      cloudUpdates.vercelProjectId = cleanedProj;
     }
     if (body.vercelTeamId !== undefined) {
-      updates.VERCEL_TEAM_ID = String(body.vercelTeamId || "").trim();
-      cloudUpdates.vercelTeamId = updates.VERCEL_TEAM_ID;
+      const cleanedTeam = String(body.vercelTeamId || "").replace(/[\r\n]/g, "").trim();
+      if (cleanedTeam && !/^[A-Za-z0-9_-]{3,80}$/.test(cleanedTeam)) {
+        return sendJson(res, 400, { error: "Invalid Vercel Team ID format (expected team_...)." });
+      }
+      updates.MEDHA_VERCEL_TEAM_ID = cleanedTeam;
+      cloudUpdates.vercelTeamId = cleanedTeam;
     }
     if (body.vercelToken !== undefined && String(body.vercelToken).trim() !== "") {
-      if (!IS_VERCEL) updates.VERCEL_TOKEN = String(body.vercelToken).trim();
+      if (!IS_VERCEL) updates.MEDHA_VERCEL_TOKEN = String(body.vercelToken).replace(/[\r\n]/g, "").trim();
     }
     if (IS_VERCEL) {
       const existing = (await cloudGetJson("medha:cms:deploy_config", "cms/deploy-config.json")) || {};
