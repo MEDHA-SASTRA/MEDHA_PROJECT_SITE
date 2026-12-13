@@ -1,7 +1,20 @@
 "use strict";
 
 const crypto = require("crypto");
+const fs = require("fs");
+const path = require("path");
 const store = require("../lib/analytics-store");
+
+const CONTENT_FILE = path.resolve(__dirname, "..", "data", "content.json");
+
+function loadBundledContentSafe() {
+  try {
+    if (fs.existsSync(CONTENT_FILE)) {
+      return JSON.parse(fs.readFileSync(CONTENT_FILE, "utf8"));
+    }
+  } catch {}
+  return null;
+}
 
 const TRACK_ACTIONS = new Set(["visit", "class", "term", "chapter", "video-click", "watch-time"]);
 const REPORT_ACTIONS = new Set(["summary", "classes", "chapters", "videos"]);
@@ -81,6 +94,31 @@ module.exports = async function handler(req, res) {
     if (m) action = m[1].toLowerCase();
   }
 
+  if (req.method === "GET" && action === "health") {
+    try {
+      const content = loadBundledContentSafe();
+      const diag = await store.getAnalyticsDiagnostics();
+      const chaptersCount = (content && Array.isArray(content.chapters)) ? content.chapters.length : 0;
+      const healthy = Boolean(diag.storageConnected && chaptersCount > 0);
+      return send(res, healthy ? 200 : 503, {
+        ok: healthy,
+        storageConnected: Boolean(diag.storageConnected),
+        storage: {
+          mode: diag.storage && diag.storage.mode,
+          label: diag.storage && diag.storage.label,
+          persistent: Boolean(diag.storage && diag.storage.persistent)
+        },
+        catalogChapters: chaptersCount,
+        totalStoredEvents: diag.totalStoredEvents || 0,
+        lastEventAt: diag.lastEventAt || null,
+        checkedAt: diag.checkedAt,
+        error: diag.error || (chaptersCount === 0 ? "Student catalog content.json could not be loaded." : null)
+      });
+    } catch (err) {
+      return send(res, 500, { ok: false, storageConnected: false, error: err.message || "Analytics health check failed." });
+    }
+  }
+
   if (req.method === "POST" && TRACK_ACTIONS.has(action)) {
     const ip = getClientIp(req);
     if (!store.checkRateLimit(ip)) {
@@ -88,7 +126,8 @@ module.exports = async function handler(req, res) {
     }
     try {
       const payload = await parsePayload(req);
-      const result = await store.recordEvent(action, payload);
+      const content = loadBundledContentSafe();
+      const result = await store.recordEvent(action, payload, { content });
       return send(res, 200, result);
     } catch (err) {
       return send(res, err.status || 400, { error: err.message || "Analytics tracking error." });
@@ -105,16 +144,17 @@ module.exports = async function handler(req, res) {
       const term = urlObj.searchParams.get("term") || "all";
       const chapter = urlObj.searchParams.get("chapter") || "all";
       const level = urlObj.searchParams.get("level") || "all";
+      const content = loadBundledContentSafe();
 
-      const report = await store.buildAnalyticsReport({ range, cls, term, chapter, level });
+      const report = await store.buildAnalyticsReport({ range, cls, term, chapter, level, content });
       if (action === "classes") {
-        return send(res, 200, { range: report.range, updatedAt: report.updatedAt, storage: report.storage, classes: report.classes });
+        return send(res, 200, { range: report.range, timezone: report.timezone, startDate: report.startDate, endDate: report.endDate, earliestDate: report.earliestDate, latestDate: report.latestDate, updatedAt: report.updatedAt, storage: report.storage, classes: report.classes });
       }
       if (action === "chapters") {
-        return send(res, 200, { range: report.range, updatedAt: report.updatedAt, storage: report.storage, chapters: report.chapters });
+        return send(res, 200, { range: report.range, timezone: report.timezone, startDate: report.startDate, endDate: report.endDate, earliestDate: report.earliestDate, latestDate: report.latestDate, updatedAt: report.updatedAt, storage: report.storage, chapters: report.chapters });
       }
       if (action === "videos") {
-        return send(res, 200, { range: report.range, updatedAt: report.updatedAt, storage: report.storage, videos: report.videos, difficulty: report.difficulty });
+        return send(res, 200, { range: report.range, timezone: report.timezone, startDate: report.startDate, endDate: report.endDate, earliestDate: report.earliestDate, latestDate: report.latestDate, updatedAt: report.updatedAt, storage: report.storage, videos: report.videos, difficulty: report.difficulty });
       }
       return send(res, 200, report);
     } catch (err) {

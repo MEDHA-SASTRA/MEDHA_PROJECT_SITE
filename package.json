@@ -1,0 +1,9 @@
+{
+  "name": "medha-student-site",
+  "version": "1.0.0",
+  "private": true,
+  "description": "MEDHA Student Website & Serverless Analytics / Private Media Proxy",
+  "dependencies": {
+    "@vercel/blob": "^2.9.0"
+  }
+}

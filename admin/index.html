@@ -3,7 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>MEDHA Admin – Content &amp; Publishing Portal</title>
+  <title>MEDHA Admin Panel</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="alternate icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Nunito+Sans:wght@400;600;700;800&display=swap">
   <link rel="stylesheet" href="admin.css">
@@ -14,7 +16,7 @@
   <div id="authScreen" class="auth-screen" hidden>
     <div class="auth-card">
       <div class="auth-brand">
-        <span class="brand-mark">∑</span>
+        <span class="brand-mark">π</span>
         <div>
           <h1>MEDHA Admin</h1>
           <p id="authSubtitle">Sign in to manage syllabus, videos, manuals &amp; publishing</p>
@@ -51,7 +53,7 @@
     <aside id="sidebar" class="sidebar" aria-label="Admin navigation">
       <div class="sidebar-head">
         <div class="sidebar-brand">
-          <span class="brand-mark">∑</span>
+          <span class="brand-mark">π</span>
           <div>
             <strong>MEDHA CMS</strong>
             <small>Content Portal</small>
@@ -95,6 +97,21 @@
       </header>
 
       <main class="content-area">
+        <!-- Minimized Active Deployment Banner -->
+        <div id="activeDeployBanner" class="active-deploy-banner" hidden>
+          <div class="active-deploy-left">
+            <span class="mini-pi-spinner" aria-hidden="true"><span>π</span></span>
+            <div>
+              <strong id="activeDeployTitle">Publishing MEDHA Website…</strong>
+              <span id="activeDeploySub" class="muted-text">Checking Vercel deployment status…</span>
+            </div>
+          </div>
+          <div class="active-deploy-actions">
+            <span id="activeDeployElapsed" class="code-chip">00:00</span>
+            <button type="button" class="btn btn-primary btn-sm" id="restoreDeployModalBtn">View Progress</button>
+          </div>
+        </div>
+
         <!-- 1. DASHBOARD VIEW -->
         <section id="view-dashboard" class="view-pane active">
           <div class="stats-grid" id="statsGrid"></div>
@@ -361,6 +378,7 @@
                 <p class="muted-text" id="analyticsUpdatedText">Loading analytics…</p>
               </div>
               <div class="head-controls">
+                <span id="analyticsLoadingBadge" class="tag tag-info" hidden>⏳ Loading…</span>
                 <button type="button" class="btn btn-primary btn-sm" id="analyticsRefreshBtn">↻ Refresh</button>
               </div>
             </div>
@@ -382,6 +400,28 @@
                   <option value="high">High Level</option>
                 </select>
               </div>
+            </div>
+          </div>
+
+          <!-- Analytics Connection Diagnostics -->
+          <div class="panel ana-diag-panel" id="analyticsDiagPanel">
+            <div class="ana-diag-head">
+              <div class="ana-diag-title-row">
+                <strong>Analytics Connection Status</strong>
+                <span id="anaDiagBadge" class="tag tag-info">Checking…</span>
+                <span id="anaDiagMessage" class="muted-text">Checking analytics storage and student tracking endpoint…</span>
+              </div>
+              <div class="head-controls">
+                <button type="button" class="btn btn-ghost btn-sm" id="checkAnalyticsConnBtn">Check Analytics Connection</button>
+              </div>
+            </div>
+            <div class="ana-diag-grid">
+              <div class="ana-diag-item"><span class="ana-diag-lbl">Storage Type</span><strong id="diagStorageType">—</strong></div>
+              <div class="ana-diag-item"><span class="ana-diag-lbl">Connection Status</span><strong id="diagConnStatus">—</strong></div>
+              <div class="ana-diag-item"><span class="ana-diag-lbl">Last Event Received</span><strong id="diagLastEvent">—</strong></div>
+              <div class="ana-diag-item"><span class="ana-diag-lbl">Last Report Refresh</span><strong id="diagLastRefresh">—</strong></div>
+              <div class="ana-diag-item"><span class="ana-diag-lbl">Stored Events</span><strong id="diagTotalEvents">—</strong></div>
+              <div class="ana-diag-item"><span class="ana-diag-lbl">Selected Range</span><strong id="diagSelectedRange">—</strong></div>
             </div>
           </div>
 
@@ -461,6 +501,42 @@
       <button type="button" class="btn-icon" id="closeModalBtn" aria-label="Close">✕</button>
     </div>
     <div id="modalBody" class="modal-body"></div>
+  </dialog>
+
+  <!-- Live Vercel Deployment Progress Modal -->
+  <dialog id="deployProgressModal" class="admin-modal deploy-modal" aria-labelledby="deployModalHeading">
+    <div class="modal-head">
+      <div style="display:flex;align-items:center;gap:10px">
+        <span class="tag tag-info" id="deployModalStateTag">In Progress</span>
+        <strong id="deployModalCommitChip" class="code-chip" hidden></strong>
+      </div>
+      <div class="head-controls">
+        <button type="button" class="btn btn-ghost btn-xs" id="deployMinimizeBtn">Minimize</button>
+      </div>
+    </div>
+    <div class="modal-body deploy-modal-body">
+      <div class="deploy-hero">
+        <div class="pi-spinner-wrap is-spinning" id="deployPiSpinner" aria-hidden="true">
+          <div class="pi-spinner-ring"></div>
+          <div class="pi-spinner-core"><span class="pi-glyph">π</span><span class="pi-check">✓</span><span class="pi-err">!</span></div>
+        </div>
+        <h3 id="deployModalHeading" class="deploy-heading">Publishing MEDHA Website</h3>
+        <p id="deployModalStatus" class="deploy-status">Preparing content update…</p>
+        <div class="deploy-timer-row">
+          <span>Elapsed time: <strong id="deployModalElapsed">00:00</strong></span>
+        </div>
+      </div>
+
+      <div id="deployModalStages" class="deploy-stage-list"></div>
+
+      <div id="deployModalLinks" class="pipeline-links" hidden></div>
+
+      <div class="form-actions deploy-modal-actions" id="deployModalActions">
+        <a id="deployLiveSiteLink" href="#" target="_blank" rel="noopener" class="btn btn-success" hidden>View Live Website ↗</a>
+        <button type="button" class="btn btn-primary" id="deployRetryPollBtn" hidden>Check Status Again</button>
+        <button type="button" class="btn btn-ghost" id="deployCloseBtn" hidden>Close</button>
+      </div>
+    </div>
   </dialog>
 
   <div id="toastStack" class="toast-stack" aria-live="polite"></div>

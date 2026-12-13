@@ -2399,7 +2399,9 @@ renderClasses(); renderResults(); renderRecent();
   const state = {
     visitorId: "",
     activeVideoSession: null,
-    seqCounter: 0
+    seqCounter: 0,
+    visitRecordedInMemory: false,
+    lastError: null
   };
 
   function randomToken(len = 16) {
@@ -2468,7 +2470,7 @@ renderClasses(); renderResults(); renderRecent();
     return new Date(date.getTime() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
   }
 
-  function postTrack(action, payload, preferBeacon = false) {
+  function postTrack(action, payload, preferBeacon = false, onConfirmed = null, retryLeft = 1) {
     try {
       if (typeof window !== "undefined" && window.location && window.location.protocol === "file:") return;
       const url = `${getAnalyticsBase()}/${action}`;
@@ -2484,24 +2486,45 @@ renderClasses(); renderResults(); renderRecent();
           body: bodyStr,
           keepalive: Boolean(preferBeacon),
           credentials: "same-origin"
-        }).catch(() => {});
+        }).then(res => {
+          if (res && res.ok) {
+            state.lastError = null;
+            if (typeof onConfirmed === "function") onConfirmed();
+            return;
+          }
+          state.lastError = { action, status: res ? res.status : 0, ts: Date.now() };
+          if (retryLeft > 0 && !preferBeacon) {
+            setTimeout(() => { postTrack(action, payload, false, onConfirmed, retryLeft - 1); }, 2000);
+          }
+        }).catch(err => {
+          state.lastError = { action, message: (err && err.message) || "network error", ts: Date.now() };
+          if (retryLeft > 0 && !preferBeacon) {
+            setTimeout(() => { postTrack(action, payload, false, onConfirmed, retryLeft - 1); }, 2000);
+          }
+        });
       }
     } catch {}
   }
 
   function recordVisit() {
+    if (state.visitRecordedInMemory) return;
     const visitorId = getOrCreateVisitorId();
     const day = istDayString();
     let alreadyCounted = false;
     try {
       alreadyCounted = sessionStorage.getItem(SESSION_VISIT_KEY) === day;
-      if (!alreadyCounted) sessionStorage.setItem(SESSION_VISIT_KEY, day);
     } catch {}
-    if (alreadyCounted) return;
+    if (alreadyCounted) {
+      state.visitRecordedInMemory = true;
+      return;
+    }
+    state.visitRecordedInMemory = true;
     postTrack("visit", {
       visitorId,
       countVisit: true,
       eventId: nextEventId("vis")
+    }, false, () => {
+      try { sessionStorage.setItem(SESSION_VISIT_KEY, day); } catch {}
     });
   }
 

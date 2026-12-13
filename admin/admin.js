@@ -2,6 +2,8 @@
 
 (() => {
   const $ = s => document.querySelector(s);
+  const $$ = s => Array.from(document.querySelectorAll(s));
+  const ACTIVE_PUBLISH_STORAGE_KEY = "medha_active_publish_job";
   const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const GITHUB_SAFE_LIMIT = 95 * 1024 * 1024;
   const GITHUB_WARN_LIMIT = 50 * 1024 * 1024;
@@ -77,7 +79,7 @@
 
   async function api(url, options = {}) {
     const headers = Object.assign({ "X-Requested-With": "MEDHA-Admin" }, options.headers || {});
-    if (options.body && !(options.body instanceof Blob) && typeof options.body === "object") {
+    if (options.body && !(typeof Blob !== "undefined" && options.body instanceof Blob) && typeof options.body === "object") {
       headers["Content-Type"] = "application/json";
       options.body = JSON.stringify(options.body);
     }
@@ -1398,6 +1400,376 @@
   /* ---- 7. Publish Management ---- */
   let activePublishJobId = null;
   let activePublishPollTimer = null;
+  let activeDeployElapsedTimer = null;
+  let currentDeployJob = null;
+  let deployModalMinimized = false;
+  let publishPollErrors = 0;
+
+  function formatElapsedSec(startedIso) {
+    const startMs = startedIso ? new Date(startedIso).getTime() : Date.now();
+    const diffSec = Math.max(0, Math.floor((Date.now() - startMs) / 1000));
+    const mins = String(Math.floor(diffSec / 60)).padStart(2, "0");
+    const secs = String(diffSec % 60).padStart(2, "0");
+    return `${mins}:${secs}`;
+  }
+
+  function saveActivePublishState(jobId, minimized) {
+    try {
+      if (!jobId) localStorage.removeItem(ACTIVE_PUBLISH_STORAGE_KEY);
+      else localStorage.setItem(ACTIVE_PUBLISH_STORAGE_KEY, JSON.stringify({ jobId, minimized: Boolean(minimized) }));
+    } catch {}
+  }
+
+  function loadSavedPublishState() {
+    try {
+      const raw = localStorage.getItem(ACTIVE_PUBLISH_STORAGE_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch { return null; }
+  }
+
+  function mapJobToSixStages(job) {
+    const byKey = new Map((job.stages || []).map(s => [s.key, s]));
+    const stOf = k => byKey.get(k) || { status: "pending", detail: "" };
+
+    const sSave = stOf("save");
+    const sCommit = stOf("commit");
+    const sPush = stOf("push");
+    const sTrig = stOf("triggered");
+    const sBuild = stOf("building");
+    const sReady = stOf("ready");
+    const sVer = stOf("verified");
+
+    let ghStatus = "pending";
+    let ghDetail = sCommit.detail || sPush.detail || "Pending commit & push";
+    if (sCommit.status === "error" || sPush.status === "error") {
+      ghStatus = "error";
+      ghDetail = sPush.status === "error" ? sPush.detail : sCommit.detail;
+    } else if (sCommit.status === "skipped") {
+      ghStatus = "done";
+      ghDetail = sCommit.detail;
+    } else if (sCommit.status === "done" && sPush.status === "done") {
+      ghStatus = "done";
+      ghDetail = sPush.detail || sCommit.detail;
+    } else if (sCommit.status === "running" || sPush.status === "done" || sPush.status === "running") {
+      ghStatus = "running";
+      ghDetail = sPush.status === "running" ? sPush.detail : (sCommit.detail || "Publishing to GitHub...");
+    }
+
+    let waitStatus = sTrig.status;
+    let waitDetail = sTrig.detail || "Waiting for Vercel student project deployment";
+    let buildStatus = sBuild.status;
+    let buildDetail = sBuild.detail || "Pending Vercel student build";
+
+    // Strictly respect real Vercel state: QUEUED / INITIALIZING remain in waiting stage until BUILDING starts
+    if (job.deploymentState === "QUEUED" || job.deploymentState === "INITIALIZING") {
+      waitStatus = "running";
+      waitDetail = `Deployment ${job.deploymentState}${job.deploymentId ? ` (${job.deploymentId})` : ""} — waiting for build slot…`;
+      if (buildStatus === "running") buildStatus = "pending";
+    }
+
+    let verifyStatus = "pending";
+    let verifyDetail = sVer.detail || sReady.detail || "Waiting to verify live content.json";
+    if (sReady.status === "error" || sVer.status === "error") {
+      verifyStatus = "error";
+      verifyDetail = sVer.status === "error" ? sVer.detail : sReady.detail;
+    } else if (sReady.status === "warning" || sVer.status === "warning") {
+      verifyStatus = "warning";
+      verifyDetail = sVer.detail || sReady.detail;
+    } else if (sVer.status === "done") {
+      verifyStatus = "done";
+      verifyDetail = sVer.detail;
+    } else if (sReady.status === "running" || sReady.status === "done" || sVer.status === "running") {
+      verifyStatus = "running";
+      verifyDetail = sVer.detail || sReady.detail || "Verifying live website content…";
+    }
+
+    let finalStatus = "pending";
+    let finalDetail = "Awaiting live website confirmation";
+    if (job.finished && job.overallStatus === "success") {
+      finalStatus = "done";
+      finalDetail = "Your changes are now live on the MEDHA student website.";
+    } else if (job.finished && job.overallStatus === "error") {
+      finalStatus = "error";
+      finalDetail = job.error || "Deployment did not complete.";
+    } else if (job.finished && job.overallStatus === "warning") {
+      finalStatus = "warning";
+      finalDetail = "Completed with verification notice.";
+    }
+
+    return [
+      { key: "s1", label: "Saving content", status: sSave.status, detail: sSave.detail },
+      { key: "s2", label: "Publishing to GitHub", status: ghStatus, detail: ghDetail },
+      { key: "s3", label: "Waiting for Vercel deployment", status: waitStatus, detail: waitDetail },
+      { key: "s4", label: "Vercel building", status: buildStatus, detail: buildDetail },
+      { key: "s5", label: "Verifying live website", status: verifyStatus, detail: verifyDetail },
+      { key: "s6", label: "Deployment successful", status: finalStatus, detail: finalDetail }
+    ];
+  }
+
+  function setPublishBtnBusy(isBusy) {
+    const btn = $("#publishGitBtn");
+    if (!btn) return;
+    if (isBusy) {
+      btn.disabled = true;
+      btn.innerHTML = `<span class="btn-spinner" aria-hidden="true"></span> Publishing...`;
+    } else {
+      const hasBlockers = Boolean(appState.publishStatus?.mediaCheck?.blockers?.length);
+      btn.disabled = hasBlockers;
+      btn.textContent = "Publish, Commit & Push to GitHub";
+    }
+  }
+
+  function renderDeployProgressUI(job) {
+    if (!job) return;
+    currentDeployJob = job;
+
+    const sixStages = mapJobToSixStages(job);
+    const activeStage = sixStages.find(s => s.status === "running") || sixStages.find(s => s.status === "error" || s.status === "warning") || sixStages[sixStages.length - 1];
+    const elapsedMs = job.startedAt ? (Date.now() - new Date(job.startedAt).getTime()) : 0;
+    const isSlow = Boolean(job.slowWarning || (!job.finished && elapsedMs > 120 * 1000));
+    const elapsedText = formatElapsedSec(job.startedAt);
+
+    const spinner = $("#deployPiSpinner");
+    const heading = $("#deployModalHeading");
+    const statusTxt = $("#deployModalStatus");
+    const stateTag = $("#deployModalStateTag");
+    const commitChip = $("#deployModalCommitChip");
+    const closeBtn = $("#deployCloseBtn");
+    const retryBtn = $("#deployRetryPollBtn");
+    const minBtn = $("#deployMinimizeBtn");
+    const liveLink = $("#deployLiveSiteLink");
+
+    if (job.shortSha) {
+      commitChip.textContent = `Commit ${job.shortSha}${job.deploymentState ? ` · ${job.deploymentState}` : ""}`;
+      commitChip.hidden = false;
+    } else {
+      commitChip.hidden = true;
+    }
+
+    $("#deployModalElapsed").textContent = elapsedText;
+    $("#activeDeployElapsed").textContent = elapsedText;
+
+    if (job.finished && job.overallStatus === "success") {
+      spinner.className = "pi-spinner-wrap is-done";
+      heading.textContent = "Deployment Successful";
+      statusTxt.textContent = "Your changes are now live on the MEDHA student website.";
+      stateTag.className = "tag tag-pub";
+      stateTag.textContent = "Live";
+      minBtn.hidden = true;
+      closeBtn.hidden = false;
+      retryBtn.hidden = true;
+      const targetUrl = job.productionUrl || job.deploymentUrl || appState.publishStatus?.deployConfig?.liveUrl || "";
+      if (targetUrl) {
+        liveLink.href = targetUrl;
+        liveLink.hidden = false;
+      } else {
+        liveLink.hidden = true;
+      }
+    } else if (job.finished && (job.overallStatus === "error" || job.overallStatus === "warning")) {
+      spinner.className = job.overallStatus === "error" ? "pi-spinner-wrap is-error" : "pi-spinner-wrap is-done";
+      heading.textContent = job.overallStatus === "error" ? "Deployment Failed" : "Deployment Needs Attention";
+      statusTxt.textContent = job.error || activeStage.detail || "Check stage details below.";
+      stateTag.className = "tag tag-draft";
+      stateTag.textContent = job.overallStatus === "error" ? "Failed" : "Notice";
+      minBtn.hidden = true;
+      closeBtn.hidden = false;
+      retryBtn.hidden = false;
+      liveLink.hidden = !job.productionUrl;
+      if (job.productionUrl) liveLink.href = job.productionUrl;
+    } else {
+      spinner.className = "pi-spinner-wrap is-spinning";
+      heading.textContent = "Publishing MEDHA Website";
+      statusTxt.textContent = isSlow
+        ? `Deployment is taking longer than expected. (${activeStage.detail || activeStage.label})`
+        : (activeStage.detail || `${activeStage.label}…`);
+      stateTag.className = "tag tag-info";
+      stateTag.textContent = job.deploymentState || "In Progress";
+      minBtn.hidden = false;
+      closeBtn.hidden = true;
+      retryBtn.hidden = !isSlow && publishPollErrors === 0;
+      liveLink.hidden = true;
+    }
+
+    $("#deployModalStages").innerHTML = sixStages.map(st => `
+      <div class="deploy-stage-row is-${esc(st.status)}">
+        <span class="deploy-stage-dot" aria-hidden="true">${st.status === "done" ? "✓" : st.status === "error" ? "✕" : st.status === "warning" ? "!" : ""}</span>
+        <div class="deploy-stage-text">
+          <strong>${esc(st.label)}</strong>
+          ${st.detail ? `<span>${esc(st.detail)}</span>` : ""}
+        </div>
+      </div>
+    `).join("");
+
+    const links = [];
+    if (job.commitUrl) links.push(`<a href="${esc(job.commitUrl)}" target="_blank" rel="noopener" class="btn btn-ghost btn-xs">GitHub Commit ${esc(job.shortSha)} ↗</a>`);
+    if (job.inspectorUrl) links.push(`<a href="${esc(job.inspectorUrl)}" target="_blank" rel="noopener" class="btn btn-ghost btn-xs">Vercel Build Logs ↗</a>`);
+    const linksBox = $("#deployModalLinks");
+    if (links.length) {
+      linksBox.innerHTML = links.join("");
+      linksBox.hidden = false;
+    } else {
+      linksBox.hidden = true;
+    }
+
+    // Update minimized banner
+    const banner = $("#activeDeployBanner");
+    if (!job.finished && deployModalMinimized) {
+      $("#activeDeployTitle").textContent = isSlow ? "Deployment is taking longer than expected…" : `Publishing MEDHA Website (${activeStage.label})`;
+      $("#activeDeploySub").textContent = activeStage.detail || "Tracking Vercel student deployment…";
+      banner.hidden = false;
+    } else {
+      banner.hidden = true;
+    }
+  }
+
+  function openDeployProgressModal() {
+    deployModalMinimized = false;
+    if (activePublishJobId) saveActivePublishState(activePublishJobId, false);
+    const dlg = $("#deployProgressModal");
+    if (dlg && !dlg.open) {
+      try { dlg.showModal(); } catch {}
+    }
+    if (currentDeployJob) renderDeployProgressUI(currentDeployJob);
+  }
+
+  function minimizeDeployModal() {
+    deployModalMinimized = true;
+    if (activePublishJobId) saveActivePublishState(activePublishJobId, true);
+    const dlg = $("#deployProgressModal");
+    if (dlg && dlg.open) dlg.close();
+    if (currentDeployJob) renderDeployProgressUI(currentDeployJob);
+  }
+
+  $("#deployMinimizeBtn").onclick = minimizeDeployModal;
+  $("#restoreDeployModalBtn").onclick = openDeployProgressModal;
+  $("#deployCloseBtn").onclick = () => {
+    const dlg = $("#deployProgressModal");
+    if (dlg && dlg.open) dlg.close();
+    if (currentDeployJob && currentDeployJob.finished) {
+      saveActivePublishState(null, false);
+    }
+  };
+  $("#deployRetryPollBtn").onclick = () => {
+    if (activePublishJobId) pollPublishJob(activePublishJobId);
+  };
+  $("#deployProgressModal").addEventListener("cancel", e => {
+    if (currentDeployJob && !currentDeployJob.finished) {
+      e.preventDefault();
+      minimizeDeployModal();
+    }
+  });
+
+  function startDeployTimers() {
+    if (activeDeployElapsedTimer) clearInterval(activeDeployElapsedTimer);
+    activeDeployElapsedTimer = setInterval(() => {
+      if (currentDeployJob && !currentDeployJob.finished) {
+        const el = formatElapsedSec(currentDeployJob.startedAt);
+        $("#deployModalElapsed").textContent = el;
+        $("#activeDeployElapsed").textContent = el;
+      }
+    }, 1000);
+  }
+
+  function stopDeployTimers() {
+    if (activePublishPollTimer) { clearInterval(activePublishPollTimer); activePublishPollTimer = null; }
+    if (activeDeployElapsedTimer) { clearInterval(activeDeployElapsedTimer); activeDeployElapsedTimer = null; }
+  }
+
+  async function pollPublishJob(jobId) {
+    try {
+      const res = await api(`/api/publish/job/${encodeURIComponent(jobId)}`);
+      publishPollErrors = 0;
+      const job = res.job;
+      renderJobPipeline(job);
+      renderDeployProgressUI(job);
+      if (job.finished) {
+        stopDeployTimers();
+        setPublishBtnBusy(false);
+        if (deployModalMinimized) openDeployProgressModal();
+        await refreshAll();
+        if (job.overallStatus === "success") {
+          toast("Live website updated and verified!", "ok");
+        } else if (job.overallStatus === "warning") {
+          toast("Pushed to GitHub — check Deployment Pipeline Status for verification note.", "info");
+        } else {
+          toast(job.error || "Deployment pipeline reported an error.", "err");
+        }
+      }
+    } catch (err) {
+      publishPollErrors += 1;
+      // Do NOT abort or declare deployment failed solely due to a transient polling timeout
+      if (publishPollErrors < 8) {
+        $("#deployModalStatus").textContent = `Polling interrupted (${err.message}). Retrying…`;
+        $("#deployRetryPollBtn").hidden = false;
+        return;
+      }
+      stopDeployTimers();
+      setPublishBtnBusy(false);
+      $("#deployModalStatus").textContent = `Unable to reach status endpoint (${err.message}). Your GitHub commit was not duplicated — click Check Status Again to resume tracking.`;
+      $("#deployRetryPollBtn").hidden = false;
+      $("#deployCloseBtn").hidden = false;
+      toast(err.message, "err");
+    }
+  }
+
+  async function restoreActivePublishJobIfAny() {
+    const saved = loadSavedPublishState();
+    if (!saved || !saved.jobId) return;
+    try {
+      const res = await api(`/api/publish/job/${encodeURIComponent(saved.jobId)}`);
+      const job = res.job;
+      if (!job) {
+        saveActivePublishState(null, false);
+        return;
+      }
+      activePublishJobId = saved.jobId;
+      deployModalMinimized = Boolean(saved.minimized);
+      currentDeployJob = job;
+      renderJobPipeline(job);
+      if (job.finished) {
+        saveActivePublishState(null, false);
+        $("#activeDeployBanner").hidden = true;
+        return;
+      }
+      setPublishBtnBusy(true);
+      startDeployTimers();
+      if (deployModalMinimized) {
+        renderDeployProgressUI(job);
+      } else {
+        openDeployProgressModal();
+      }
+      activePublishPollTimer = setInterval(() => pollPublishJob(activePublishJobId), 2500);
+    } catch {
+      saveActivePublishState(null, false);
+    }
+  }
+
+  $("#publishGitBtn").onclick = async () => {
+    if (activePublishPollTimer) return;
+    const commitMessage = $("#publishCommitMsg").value.trim();
+    $("#gitOutputBox").hidden = true;
+    setPublishBtnBusy(true);
+    publishPollErrors = 0;
+    try {
+      const res = await api("/api/publish/start", {
+        method: "POST",
+        body: { commitAndPush: true, commitMessage }
+      });
+      $("#publishCommitMsg").value = "";
+      activePublishJobId = res.jobId;
+      currentDeployJob = res.job;
+      deployModalMinimized = false;
+      saveActivePublishState(activePublishJobId, false);
+      renderJobPipeline(res.job);
+      openDeployProgressModal();
+      startDeployTimers();
+      activePublishPollTimer = setInterval(() => pollPublishJob(activePublishJobId), 2500);
+      pollPublishJob(activePublishJobId);
+    } catch (err) {
+      setPublishBtnBusy(false);
+      toast(err.message, "err");
+    }
+  };
 
   function renderJobPipeline(job) {
     const wrap = $("#publishPipelineWrap");
@@ -1513,7 +1885,8 @@
       alerts.push(`<div class="alert-box alert-warn"><strong>Large File Notice (&gt;50 MB):</strong> ${pub.mediaCheck.warnings.map(w => `${esc(w.path)} (${formatBytes(w.sizeBytes)})`).join(", ")}.</div>`);
     }
     $("#mediaAlertsBox").innerHTML = alerts.join("");
-    $("#publishGitBtn").disabled = pub.mediaCheck.blockers.length > 0 || Boolean(activePublishPollTimer);
+    if (activePublishPollTimer) setPublishBtnBusy(true);
+    else $("#publishGitBtn").disabled = pub.mediaCheck.blockers.length > 0;
 
     const logs = pub.publishLog || [];
     $("#publishHistoryList").innerHTML = logs.length
@@ -1575,59 +1948,96 @@
     } catch (err) { toast(err.message, "err"); }
   };
 
-  async function pollPublishJob(jobId) {
-    try {
-      const res = await api(`/api/publish/job/${encodeURIComponent(jobId)}`);
-      const job = res.job;
-      renderJobPipeline(job);
-      if (job.finished) {
-        clearInterval(activePublishPollTimer);
-        activePublishPollTimer = null;
-        $("#publishGitBtn").disabled = false;
-        $("#publishGitBtn").textContent = "Publish, Commit & Push to GitHub";
-        await refreshAll();
-        if (job.overallStatus === "success") {
-          toast("Live website updated and verified!", "ok");
-        } else if (job.overallStatus === "warning") {
-          toast("Pushed to GitHub — check Deployment Pipeline Status for verification note.", "info");
-        } else {
-          toast(job.error || "Deployment pipeline reported an error.", "err");
-        }
-      }
-    } catch (err) {
-      clearInterval(activePublishPollTimer);
-      activePublishPollTimer = null;
-      $("#publishGitBtn").disabled = false;
-      $("#publishGitBtn").textContent = "Publish, Commit & Push to GitHub";
-      toast(err.message, "err");
+  /* ---- 8. Self-Hosted Internal Analytics & Connection Diagnostics ---- */
+  let analyticsWired = false;
+  let analyticsLastRefreshAt = null;
+  let analyticsLastDiag = null;
+
+  function rangeDisplayLabel(range, report) {
+    if (report && report.startDate && report.endDate) {
+      return `${report.startDate} to ${report.endDate} IST`;
     }
+    if (range === "all") {
+      if (report && report.earliestDate) {
+        return `All time (${report.earliestDate} to ${report.latestDate || "today"} IST)`;
+      }
+      return "All time";
+    }
+    return { today: "Today (IST)", "7d": "Last 7 days (IST)", "30d": "Last 30 days (IST)" }[range] || "Last 30 days (IST)";
   }
 
-  $("#publishGitBtn").onclick = async () => {
-    if (activePublishPollTimer) return;
-    const commitMessage = $("#publishCommitMsg").value.trim();
-    $("#gitOutputBox").hidden = true;
-    $("#publishGitBtn").disabled = true;
-    $("#publishGitBtn").textContent = "Publishing & Tracking Deployment...";
-    try {
-      const res = await api("/api/publish/start", {
-        method: "POST",
-        body: { commitAndPush: true, commitMessage }
-      });
-      $("#publishCommitMsg").value = "";
-      activePublishJobId = res.jobId;
-      renderJobPipeline(res.job);
-      activePublishPollTimer = setInterval(() => pollPublishJob(activePublishJobId), 1500);
-      pollPublishJob(activePublishJobId);
-    } catch (err) {
-      $("#publishGitBtn").disabled = false;
-      $("#publishGitBtn").textContent = "Publish, Commit & Push to GitHub";
-      toast(err.message, "err");
-    }
-  };
+  function syncAnalyticsDatePills(activeRange = appState.analytics.range) {
+    $$("#analyticsDatePills [data-range]").forEach(el => {
+      el.classList.toggle("active", el.dataset.range === activeRange);
+    });
+  }
 
-  /* ---- 8. Self-Hosted Internal Analytics ---- */
-  let analyticsWired = false;
+  function renderAnalyticsDiagnosticsPanel(diag, report) {
+    const badge = $("#anaDiagBadge");
+    const msg = $("#anaDiagMessage");
+    if (diag) analyticsLastDiag = diag;
+    const d = analyticsLastDiag;
+    const r = report || appState.analytics.report;
+
+    $("#diagSelectedRange").textContent = rangeDisplayLabel(appState.analytics.range, r);
+    $("#diagLastRefresh").textContent = analyticsLastRefreshAt ? formatDate(analyticsLastRefreshAt) : "Not refreshed yet";
+
+    if (!d) return;
+    $("#diagStorageType").textContent = (d.storage && d.storage.label) || "Unknown";
+    $("#diagLastEvent").textContent = d.lastEventAt ? formatDate(d.lastEventAt) : "None recorded yet";
+    $("#diagTotalEvents").textContent = Number.isFinite(d.totalStoredEvents) ? fmtNum(d.totalStoredEvents) : "Unavailable";
+
+    const st = d.diagnosticState || "unable_to_verify";
+    if (st === "connected_receiving") {
+      badge.className = "tag tag-pub";
+      badge.textContent = "Connected & Receiving";
+      $("#diagConnStatus").textContent = "Healthy (Storage + Events OK)";
+    } else if (st === "connected_empty") {
+      badge.className = "tag tag-info";
+      badge.textContent = "Connected (0 Events)";
+      $("#diagConnStatus").textContent = d.studentCheck && d.studentCheck.ok ? "Storage + Student API OK" : "Storage Connected";
+    } else if (st === "student_api_failure") {
+      badge.className = "tag tag-draft";
+      badge.textContent = "Student API Issue";
+      $("#diagConnStatus").textContent = "Student Tracking Error";
+    } else if (st === "storage_failure" || st === "read_aggregation_failure" || st === "invalid_config") {
+      badge.className = "tag tag-draft";
+      badge.textContent = st === "invalid_config" ? "Configuration Missing" : "Storage Error";
+      $("#diagConnStatus").textContent = "Connection Failed";
+    } else {
+      badge.className = "tag tag-info";
+      badge.textContent = "Verify Live URL";
+      $("#diagConnStatus").textContent = d.storageConnected ? "Admin Storage OK" : "Unverified";
+    }
+    msg.textContent = d.diagnosticLabel || "Analytics connection status updated.";
+  }
+
+  async function runAnalyticsDiagnostics(verifyStudent = true, showToast = false) {
+    const btn = $("#checkAnalyticsConnBtn");
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "Checking…";
+    }
+    try {
+      const diag = await api(`/api/analytics/diagnostics?verifyStudent=${verifyStudent ? "1" : "0"}`);
+      renderAnalyticsDiagnosticsPanel(diag, appState.analytics.report);
+      if (diag.diagnosticState === "student_api_failure" || diag.diagnosticState === "storage_failure" || diag.diagnosticState === "invalid_config") {
+        toast(diag.diagnosticLabel, "err");
+      } else if (showToast) {
+        toast(diag.diagnosticLabel, "ok");
+      }
+    } catch (err) {
+      $("#anaDiagBadge").className = "tag tag-draft";
+      $("#anaDiagBadge").textContent = "Check Failed";
+      $("#anaDiagMessage").textContent = err.message || "Unable to verify connection.";
+      if (showToast) toast(err.message || "Diagnostics check failed.", "err");
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "Check Analytics Connection";
+      }
+    }
+  }
 
   function fmtDuration(sec) {
     const s = Math.max(0, Math.round(Number(sec) || 0));
@@ -1666,7 +2076,8 @@
       const btn = e.target.closest("[data-range]");
       if (!btn) return;
       appState.analytics.range = btn.dataset.range;
-      $$("#analyticsDatePills [data-range]").forEach(el => el.classList.toggle("active", el === btn));
+      syncAnalyticsDatePills(appState.analytics.range);
+      renderAnalyticsDiagnosticsPanel(analyticsLastDiag, appState.analytics.report);
       loadAnalyticsReport();
     });
 
@@ -1697,14 +2108,20 @@
       renderAnalyticsReportContent();
     };
 
-    $("#analyticsRefreshBtn").onclick = () => loadAnalyticsReport();
+    $("#analyticsRefreshBtn").onclick = () => {
+      loadAnalyticsReport();
+      runAnalyticsDiagnostics(false, false);
+    };
+
+    $("#checkAnalyticsConnBtn").onclick = () => runAnalyticsDiagnostics(true, true);
   }
 
   function renderAnalyticsView() {
     bindAnalyticsControls();
-    $$("#analyticsDatePills [data-range]").forEach(el => el.classList.toggle("active", el.dataset.range === appState.analytics.range));
+    syncAnalyticsDatePills(appState.analytics.range);
     populateAnalyticsDropdowns();
     loadAnalyticsReport();
+    runAnalyticsDiagnostics(true, false);
   }
 
   async function loadAnalyticsReport() {
@@ -1712,6 +2129,8 @@
     const seq = ++ana.reqSeq;
     ana.loading = true;
     ana.error = "";
+    const loadingBadge = $("#analyticsLoadingBadge");
+    if (loadingBadge) loadingBadge.hidden = false;
     $("#analyticsUpdatedText").textContent = "Loading internal analytics…";
     try {
       const qs = new URLSearchParams({
@@ -1723,12 +2142,14 @@
       const report = await api(`/api/analytics/summary?${qs.toString()}`);
       if (seq !== ana.reqSeq) return;
       ana.report = report;
+      analyticsLastRefreshAt = report.updatedAt || new Date().toISOString();
     } catch (err) {
       if (seq !== ana.reqSeq) return;
       ana.error = err.message || "Failed to load analytics report.";
     } finally {
       if (seq !== ana.reqSeq) return;
       ana.loading = false;
+      if (loadingBadge) loadingBadge.hidden = true;
       populateAnalyticsDropdowns();
       renderAnalyticsReportContent();
     }
@@ -1771,9 +2192,9 @@
 
     const storageLabel = (report.storage && report.storage.label) ? ` · Storage: ${report.storage.label}` : "";
     const tz = report.timezone || "Asia/Kolkata";
-    const rangeText = report.startDate && report.endDate
-      ? ` (${report.startDate} to ${report.endDate} IST)`
-      : " (All time)";
+    const rangeText = ` (${rangeDisplayLabel(report.range, report)})`;
+    syncAnalyticsDatePills(report.range || ana.range);
+    renderAnalyticsDiagnosticsPanel(analyticsLastDiag, report);
     $("#analyticsUpdatedText").textContent = `Last updated: ${formatDate(report.updatedAt)}${rangeText}${storageLabel} · ${tz}`;
 
     const s = report.summary || {};
@@ -1783,7 +2204,7 @@
       : "";
     body.hidden = false;
 
-    renderAnalyticsKpis(report.summary || {});
+    renderAnalyticsKpis(report.summary || {}, Boolean(report.filtered));
     renderVisitorTrendChart(report.dailyTrend || []);
     renderDifficultyComparison(report.difficulty || {});
     renderAnalyticsClassesTable(report.classes || []);
@@ -1791,10 +2212,11 @@
     renderAnalyticsVideosTable(report.videos || []);
   }
 
-  function renderAnalyticsKpis(s) {
+  function renderAnalyticsKpis(s, isFiltered = false) {
+    const siteWideNote = isFiltered ? " (Site-wide)" : "";
     const cards = [
-      { lbl: "Total Website Visits", val: fmtNum(s.totalVisits), sub: "Recorded student visits" },
-      { lbl: "Unique Visitors", val: fmtNum(s.uniqueVisitors), sub: "Privacy-safe anonymous IDs" },
+      { lbl: "Total Website Visits", val: fmtNum(s.totalVisits), sub: `Recorded student visits${siteWideNote}` },
+      { lbl: "Unique Visitors", val: fmtNum(s.uniqueVisitors), sub: `Privacy-safe anonymous IDs${siteWideNote}` },
       { lbl: "Total Class Opens", val: fmtNum(s.totalClassOpens), sub: `${fmtNum(s.totalTermOpens)} term opens` },
       { lbl: "Total Chapter Opens", val: fmtNum(s.totalChapterOpens), sub: "Chapter expansions" },
       { lbl: "Total Video Clicks", val: fmtNum(s.totalVideoClicks), sub: "Video modal clicks" },
@@ -2100,6 +2522,7 @@
         $("#authScreen").hidden = true;
         $("#adminShell").hidden = false;
         await refreshAll();
+        await restoreActivePublishJobIfAny();
       } else {
         appState.envMissing = Boolean(session.envMissing);
         showAuthGate(Boolean(session.setupRequired));

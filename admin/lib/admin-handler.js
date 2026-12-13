@@ -981,9 +981,14 @@ async function runPublishJobLocal(job, { commitMessage, commitAndPush }) {
       job.deploymentId = dep.uid;
       job.inspectorUrl = dep.inspectorUrl || "";
       job.deploymentUrl = dep.url ? `https://${dep.url}` : "";
-      setStage(job, "triggered", "done", `Deployment triggered (${dep.uid}).`);
-
-      setStage(job, "building", "running", `Vercel deployment state: ${dep.readyState || dep.state || "BUILDING"}`);
+      const initSt = dep.readyState || dep.state || "QUEUED";
+      job.deploymentState = initSt;
+      if (initSt === "QUEUED" || initSt === "INITIALIZING") {
+        setStage(job, "triggered", "running", `Waiting for Vercel deployment (${initSt})...`);
+      } else {
+        setStage(job, "triggered", "done", `Deployment triggered (${dep.uid}).`);
+        setStage(job, "building", "running", `Vercel deployment state: ${initSt}`);
+      }
       while (Date.now() < deadline) {
         const detRes = await fetchJsonSafe(
           `https://api.vercel.com/v13/deployments/${encodeURIComponent(dep.uid)}${teamParam ? "?" + teamParam.slice(1) : ""}`,
@@ -992,7 +997,13 @@ async function runPublishJobLocal(job, { commitMessage, commitAndPush }) {
         if (detRes.ok && detRes.json) {
           dep = detRes.json;
           const st = dep.readyState || dep.status || dep.state;
-          setStage(job, "building", "running", `Vercel build status: ${st}`);
+          job.deploymentState = st;
+          if (st === "QUEUED" || st === "INITIALIZING") {
+            setStage(job, "triggered", "running", `Waiting for Vercel deployment (${st})...`);
+          } else {
+            setStage(job, "triggered", "done", `Deployment triggered (${dep.uid}).`);
+            setStage(job, "building", "running", `Vercel build status: ${st}`);
+          }
           if (st === "READY") break;
           if (st === "ERROR" || st === "CANCELED") {
             setStage(job, "building", "error", `Vercel deployment ${st}. Inspect build logs in Vercel.`);
@@ -1087,8 +1098,11 @@ async function advanceVercelPublishJob(job) {
   const teamParam = cfg.vercelTeamId ? `&teamId=${encodeURIComponent(cfg.vercelTeamId)}` : "";
   let resolvedLiveUrl = cfg.liveUrl || job.productionUrl;
 
-  if (Date.now() - new Date(job.startedAt).getTime() > 240 * 1000) {
-    setStage(job, "building", "warning", "Timed out waiting for Vercel student deployment after 4 minutes.");
+  if (Date.now() - new Date(job.startedAt).getTime() > 120 * 1000) {
+    job.slowWarning = true;
+  }
+  if (Date.now() - new Date(job.startedAt).getTime() > 480 * 1000) {
+    setStage(job, "building", "warning", "Deployment is taking longer than expected. Check Vercel dashboard.");
     job.overallStatus = "warning";
     job.finished = true;
     return job;
@@ -1104,20 +1118,30 @@ async function advanceVercelPublishJob(job) {
         if (listRes.status === 401 || listRes.status === 403) {
           setStage(job, "triggered", "error", `Vercel API authentication failed (${listRes.status}). Check MEDHA_VERCEL_TOKEN.`);
           job.overallStatus = "error";
+          job.error = `Vercel API authentication failed (${listRes.status})`;
           job.finished = true;
         }
         return job;
       }
       const dep = (listRes.json && listRes.json.deployments || []).find(d => d.meta && d.meta.githubCommitSha === job.commitSha);
       if (!dep) {
+        job.deploymentState = "WAITING";
         setStage(job, "triggered", "running", "Waiting for Vercel to detect GitHub commit...");
         return job;
       }
       job.deploymentId = dep.uid;
       job.inspectorUrl = dep.inspectorUrl || "";
       job.deploymentUrl = dep.url ? `https://${dep.url}` : "";
-      setStage(job, "triggered", "done", `Student deployment triggered (${dep.uid}).`);
-      setStage(job, "building", "running", `Vercel build state: ${dep.readyState || dep.state || "BUILDING"}`);
+      const initState = dep.readyState || dep.status || dep.state || "QUEUED";
+      job.deploymentState = initState;
+      if (initState === "BUILDING") {
+        setStage(job, "triggered", "done", `Student deployment triggered (${dep.uid}).`);
+        setStage(job, "building", "running", "Vercel student build in progress (BUILDING)...");
+      } else if (initState === "QUEUED" || initState === "INITIALIZING") {
+        setStage(job, "triggered", "running", `Vercel detected commit (${dep.uid}); status: ${initState}`);
+      } else {
+        setStage(job, "triggered", "done", `Student deployment detected (${dep.uid}: ${initState}).`);
+      }
     }
 
     const detRes = await fetchJsonSafe(
@@ -1127,17 +1151,25 @@ async function advanceVercelPublishJob(job) {
     if (detRes.ok && detRes.json) {
       const dep = detRes.json;
       const st = dep.readyState || dep.status || dep.state;
+      job.deploymentState = st;
       if (st === "ERROR" || st === "CANCELED") {
-        setStage(job, "building", "error", `Vercel deployment ${st}. Check Vercel build logs.`);
+        const failKey = job.stages.find(s => s.key === "building" && s.status === "running") ? "building" : "triggered";
+        setStage(job, failKey, "error", `Vercel deployment ${st}. Check Vercel build logs.`);
         job.overallStatus = "error";
         job.error = `Vercel deployment ${st}`;
         job.finished = true;
         return job;
       }
+      if (st === "QUEUED" || st === "INITIALIZING") {
+        setStage(job, "triggered", "running", `Waiting for Vercel deployment (${st})...`);
+        return job;
+      }
       if (st !== "READY") {
+        setStage(job, "triggered", "done", `Deployment triggered (${job.deploymentId}).`);
         setStage(job, "building", "running", `Vercel build status: ${st}`);
         return job;
       }
+      setStage(job, "triggered", "done", `Deployment triggered (${job.deploymentId}).`);
       setStage(job, "building", "done", "Vercel student build completed cleanly.");
       const aliases = Array.isArray(dep.alias) ? dep.alias : [];
       if (dep.target !== "production") {
@@ -2351,7 +2383,98 @@ async function handleApi(req, res, parsedUrl) {
     });
   }
 
-  /* ---- Self-Hosted Internal Analytics Reporting Endpoints (Admin Authenticated) ---- */
+  /* ---- Self-Hosted Internal Analytics Reporting & Diagnostics (Admin Authenticated) ---- */
+  if (method === "GET" && pathname === "/api/analytics/diagnostics") {
+    try {
+      const diag = await analyticsStore.getAnalyticsDiagnostics();
+      const verifyStudent = parsedUrl.searchParams.get("verifyStudent") !== "0";
+      const cfg = await getSafeDeployConfigAsync();
+      let aggregationOk = false;
+      let aggregationError = null;
+      if (diag.storageConnected) {
+        try {
+          await analyticsStore.buildAnalyticsReport({ range: "today", content: await loadContentAsync() });
+          aggregationOk = true;
+        } catch (aggErr) {
+          aggregationError = (aggErr && aggErr.message) || "Failed to read/aggregate analytics events.";
+        }
+      }
+
+      let studentCheck = { checked: false, ok: null, state: "not_checked", detail: "Student URL not configured." };
+      if (verifyStudent && cfg.liveUrl) {
+        const probe = await fetchJsonSafe(`${cfg.liveUrl}/api/analytics/health`);
+        if (probe.ok && probe.json && probe.json.ok) {
+          studentCheck = {
+            checked: true,
+            ok: true,
+            state: "healthy",
+            storageMode: probe.json.storage && probe.json.storage.mode,
+            catalogChapters: probe.json.catalogChapters || 0,
+            detail: `Student /api/analytics/health OK (${probe.json.catalogChapters || 0} chapters).`
+          };
+        } else {
+          studentCheck = {
+            checked: true,
+            ok: false,
+            state: "error",
+            status: probe.status || 0,
+            detail: (probe.json && probe.json.error) || `Student /api/analytics/health returned HTTP ${probe.status || "error"}`
+          };
+        }
+      } else if (verifyStudent && !IS_VERCEL) {
+        const localContent = await loadContentAsync();
+        studentCheck = {
+          checked: true,
+          ok: diag.storageConnected,
+          state: diag.storageConnected ? "healthy" : "error",
+          catalogChapters: (localContent.chapters || []).length,
+          detail: "Shared local server tracking active."
+        };
+      }
+
+      let diagnosticState = "unable_to_verify";
+      let diagnosticLabel = "Unable to verify full connection.";
+      if (!diag.storage.persistent) {
+        diagnosticState = "invalid_config";
+        diagnosticLabel = diag.storage.error || "Persistent storage is not configured.";
+      } else if (!diag.storageConnected) {
+        diagnosticState = "storage_failure";
+        diagnosticLabel = diag.error || "Blob storage connection failed.";
+      } else if (!aggregationOk) {
+        diagnosticState = "read_aggregation_failure";
+        diagnosticLabel = aggregationError || "Analytics read or aggregation failure.";
+      } else if (studentCheck.checked && !studentCheck.ok) {
+        diagnosticState = "student_api_failure";
+        diagnosticLabel = studentCheck.detail || "Student tracking API check failed.";
+      } else if (IS_VERCEL && !cfg.liveUrl && diag.totalStoredEvents === 0) {
+        diagnosticState = "unable_to_verify";
+        diagnosticLabel = "Admin Blob storage is healthy (0 events), but Live Student URL is not configured to verify student tracking API.";
+      } else if (diag.totalStoredEvents > 0) {
+        diagnosticState = "connected_receiving";
+        diagnosticLabel = "Connected and receiving analytics events.";
+      } else {
+        diagnosticState = "connected_empty";
+        diagnosticLabel = "Connected to storage and tracking API, no student events recorded yet.";
+      }
+
+      return sendJson(res, 200, {
+        ...diag,
+        aggregationOk,
+        aggregationError,
+        studentCheck,
+        diagnosticState,
+        diagnosticLabel
+      });
+    } catch (err) {
+      return sendJson(res, 500, {
+        diagnosticState: "storage_failure",
+        diagnosticLabel: err.message || "Diagnostics check failed.",
+        storageConnected: false,
+        error: err.message
+      });
+    }
+  }
+
   if (method === "GET" && ["/api/analytics/summary", "/api/analytics/classes", "/api/analytics/chapters", "/api/analytics/videos"].includes(pathname)) {
     try {
       const range = parsedUrl.searchParams.get("range") || "30d";

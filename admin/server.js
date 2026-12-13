@@ -12,7 +12,8 @@ const IS_VERCEL = process.env.VERCEL === "1" || process.env.VERCEL === "true";
 const BUNDLED_ADMIN_FILES = {
   html: path.join(__dirname, "index.html"),
   css: path.join(__dirname, "admin.css"),
-  js: path.join(__dirname, "admin.js")
+  js: path.join(__dirname, "admin.js"),
+  favicon: path.join(__dirname, "favicon.svg")
 };
 
 const MIME_TYPES = {
@@ -34,7 +35,7 @@ const MIME_TYPES = {
   ".txt": "text/plain; charset=utf-8"
 };
 
-const FAVICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#14206b"/><text x="32" y="45" text-anchor="middle" font-size="38" font-family="Georgia,serif" font-weight="bold" fill="#fff">∑</text></svg>';
+const FAVICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="medhaPiBg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#14206b"/><stop offset="100%" stop-color="#2d479e"/></linearGradient></defs><rect width="64" height="64" rx="14" fill="url(#medhaPiBg)"/><path fill="#ffffff" d="M15.2 26.2C16.2 21.4 19.6 19 25 19H49.2V24.6H42.6V41.6C42.6 44.3 43.7 45.6 45.7 45.6C46.9 45.6 47.9 45 48.9 44L50.8 47.7C49 49.6 46.5 50.6 43.5 50.6C38.8 50.6 36.8 47.6 36.8 41.8V24.6H29.4L27.7 41.8C27.1 46.7 25.2 49.6 21.8 50.7L18.2 46.8C20.6 45.5 21.8 43.3 22.3 39.8L23.8 24.6H22C19.8 24.6 18.4 25.4 17.6 27.1L15.2 26.2Z"/></svg>';
 
 function sendSmallStaticFile(req, res, absPath) {
   if (!fs.existsSync(absPath) || !fs.statSync(absPath).isFile()) {
@@ -111,7 +112,10 @@ async function appHandler(req, res) {
       res.writeHead(204, { "Cache-Control": "public, max-age=86400" });
       return res.end();
     }
-    if (pathname === "/favicon.svg") {
+    if (pathname === "/favicon.svg" || pathname === "/admin/favicon.svg") {
+      if (fs.existsSync(BUNDLED_ADMIN_FILES.favicon)) {
+        return sendSmallStaticFile(req, res, BUNDLED_ADMIN_FILES.favicon);
+      }
       const buf = Buffer.from(FAVICON_SVG, "utf8");
       res.writeHead(200, {
         "Content-Type": "image/svg+xml",
