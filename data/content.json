@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-12T11:53:07.942Z",
-  "publishedAt": "2026-12-12T10:50:18.678Z",
-  "hasUnpublishedChanges": true,
+  "updatedAt": "2026-12-13T10:11:38.701Z",
+  "publishedAt": "2026-12-13T10:11:38.700Z",
+  "hasUnpublishedChanges": false,
   "classes": [
     {
       "id": "class-6",
@@ -30,6 +30,13 @@
       "cls": 9,
       "name": "Class 9",
       "order": 4,
+      "status": "published"
+    },
+    {
+      "id": "class-10",
+      "cls": 10,
+      "name": "Class 10",
+      "order": 5,
       "status": "published"
     }
   ],
@@ -95,6 +102,14 @@
       "cls": 9,
       "termKey": "full",
       "label": "Full Syllabus",
+      "order": 1,
+      "status": "published"
+    },
+    {
+      "id": "class-10-term-mxloox93-598543",
+      "cls": 10,
+      "termKey": 1,
+      "label": "Term 1",
       "order": 1,
       "status": "published"
     }
@@ -1375,6 +1390,13 @@
     ]
   },
   "publishLog": [
+    {
+      "id": "pub-mxlop3kc-cf3004",
+      "publishedAt": "2026-12-13T10:11:38.700Z",
+      "summary": "test class added",
+      "gitCommitted": true,
+      "gitPushed": true
+    },
     {
       "id": "pub-mxkamz06-916f30",
       "publishedAt": "2026-12-12T10:50:18.678Z",
