@@ -1,5 +1,27 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    {
+      "source": "/admin",
+      "destination": "/api/deny"
+    },
+    {
+      "source": "/admin/:path*",
+      "destination": "/api/deny"
+    },
+    {
+      "source": "/lib/:path*",
+      "destination": "/api/deny"
+    },
+    {
+      "source": "/data/analytics.json",
+      "destination": "/api/deny"
+    },
+    {
+      "source": "/api/analytics/:action",
+      "destination": "/api/analytics?action=:action"
+    }
+  ],
   "headers": [
     {
       "source": "/data/(.*)",

@@ -1269,32 +1269,40 @@ const cleanPath = p => {
   let s = (p.startsWith("/src/") || p.startsWith("/manuals/") || p.startsWith("/videos/")) ? p.slice(1) : p;
   if (s === "src/Videos/Class_6/Class_6_Video4.mp4") return "src/Videos/Class_6/class_6_ Video4.mp4";
   if (s === "src/Videos/Class_7_Term1/Class_7_Term1_Video2.mp4") return "src/Videos/Class_7_Term1/Class7_Term1_Video2.mp4";
+  if (/\.private\.blob\.vercel-storage\.com\//i.test(s)) {
+    try {
+      const u = new URL(s);
+      return `/api/media?path=${encodeURIComponent(u.pathname.replace(/^\/+/, ""))}`;
+    } catch {}
+  }
   return s;
 };
-function normalizeVideoList(entry) {
+function normalizeVideoList(entry, chId = "", lvKey = "") {
   if (!entry) return [];
   const arr = Array.isArray(entry) ? entry : [entry];
   return arr.filter(Boolean).map((v, i) => {
+    const fallbackId = chId ? `${chId}-${lvKey || "low"}-v${i + 1}` : "";
     if (typeof v === "string") {
       const u = v.trim();
       if (!u) return null;
-      return { title: `Video ${i + 1}`, url: cleanPath(u) };
+      return { id: fallbackId, title: `Video ${i + 1}`, url: cleanPath(u) };
     }
     if (typeof v === "object" && v) {
       const u = (v.url || v.src || "").trim();
       if (!u) return null;
-      return { title: v.title || v.name || `Video ${i + 1}`, url: cleanPath(u) };
+      return { id: v.id || fallbackId, title: v.title || v.name || `Video ${i + 1}`, url: cleanPath(u) };
     }
     return null;
   }).filter(Boolean);
 }
 function getLevelVideos(l, levelKey) {
   if (!l) return [];
+  const chId = l.id || (l.cls ? `c${l.cls}-${l.term || "direct"}-ch${l.no || 0}` : "");
   if (l.levels && Object.prototype.hasOwnProperty.call(l.levels, levelKey)) {
-    return normalizeVideoList(l.levels[levelKey]);
+    return normalizeVideoList(l.levels[levelKey], chId, levelKey);
   }
   if (!l.levels && levelKey === "low" && l.demo) {
-    return normalizeVideoList(l.demo);
+    return normalizeVideoList(l.demo, chId, levelKey);
   }
   return [];
 }
@@ -1467,6 +1475,7 @@ function toggleChapterCard(card) {
     const drawer = card.querySelector(".level-drawer");
     if (drawer) drawer.setAttribute("aria-hidden", "false");
     state.chapter = idx;
+    if (window.MEDHA_TRACKER) window.MEDHA_TRACKER.trackChapterOpen(LESSONS[idx]);
   } else {
     state.chapter = null;
   }
@@ -1483,8 +1492,28 @@ document.addEventListener("click", e => {
   }
   const t = e.target.closest("button");
   if (t) {
-    if (t.dataset.cls) { const c = +t.dataset.cls; state.cls = state.cls === c ? null : c; state.term = null; state.chapter = null; $("#q").value = ""; renderClasses(); renderResults(); return; }
-    if (t.dataset.term) { const raw = t.dataset.term; state.term = /^\d+$/.test(raw) ? +raw : raw; state.chapter = null; renderResults(); return; }
+    if (t.dataset.cls) {
+      const c = +t.dataset.cls;
+      const opening = state.cls !== c;
+      state.cls = opening ? c : null;
+      state.term = null;
+      state.chapter = null;
+      $("#q").value = "";
+      renderClasses();
+      renderResults();
+      if (opening && window.MEDHA_TRACKER) window.MEDHA_TRACKER.trackClassOpen(c);
+      return;
+    }
+    if (t.dataset.term) {
+      const raw = t.dataset.term;
+      const nextTerm = /^\d+$/.test(raw) ? +raw : raw;
+      const changing = state.term !== nextTerm;
+      state.term = nextTerm;
+      state.chapter = null;
+      renderResults();
+      if (changing && state.cls && window.MEDHA_TRACKER) window.MEDHA_TRACKER.trackTermOpen(state.cls, nextTerm);
+      return;
+    }
     if (t.id === "back") { state.cls = null; state.term = null; state.chapter = null; renderClasses(); renderResults(); return; }
     if (t.id === "clr") { $("#q").value = ""; state.chapter = null; renderResults(); return; }
     if (t.dataset.chapterToggle !== undefined) { toggleChapterCard(t.closest(".chapter-card")); return; }
@@ -1505,6 +1534,7 @@ const dlg = $("#dlg");
 $("#dx").onclick = () => dlg.close();
 dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close() });
 dlg.addEventListener("close", () => {
+  if (window.MEDHA_TRACKER) window.MEDHA_TRACKER.stopActiveVideo("modal_close");
   const v = dlg.querySelector("video");
   if (v && typeof v.pause === "function") {
     v.pause();
@@ -1549,6 +1579,10 @@ function openVideoModal(idx, levelKey = "low") {
     const subTitle = vids[0].title && vids[0].title !== "Video 1" ? vids[0].title : (l.desc || l.title);
     $("#dd").innerHTML = `<p style="margin:0;color:var(--muted);font-size:.92rem">${esc(subTitle)}</p>`;
     dlg.showModal();
+    if (window.MEDHA_TRACKER) {
+      window.MEDHA_TRACKER.trackVideoClick(l, levelKey, vids[0]);
+      window.MEDHA_TRACKER.attachVideoWatch($("#dm").querySelector("video"), l, levelKey, vids[0]);
+    }
   } else {
     $("#dt").textContent = `${label(l)} · Chapter ${l.no}: ${l.title} – ${lvName}`;
     $("#dm").innerHTML = "";
@@ -1567,6 +1601,7 @@ function openVideoModal(idx, levelKey = "low") {
   }
 }
 function playChapterVideo(lessonIdx, videoIdx, levelKey = "low") {
+  if (window.MEDHA_TRACKER) window.MEDHA_TRACKER.stopActiveVideo("switch_video");
   const l = LESSONS[lessonIdx];
   if (!l) return;
   const lvName = levelLabelOf(levelKey);
@@ -1575,6 +1610,10 @@ function playChapterVideo(lessonIdx, videoIdx, levelKey = "low") {
   if (!current) return;
   $("#dt").textContent = `${label(l)} · Chapter ${l.no}: ${l.title} (${lvName}) – ${current.title}`;
   $("#dm").innerHTML = renderVideoPlayer(current.url, current.title);
+  if (window.MEDHA_TRACKER) {
+    window.MEDHA_TRACKER.trackVideoClick(l, levelKey, current);
+    window.MEDHA_TRACKER.attachVideoWatch($("#dm").querySelector("video"), l, levelKey, current);
+  }
   $("#dd").innerHTML = `
     <p style="margin:0 0 10px;color:var(--muted);font-size:.88rem">Available ${esc(lvName)} videos for this chapter:</p>
     <div class="video-list" style="display:flex;flex-direction:column;gap:8px">
@@ -2115,7 +2154,7 @@ renderClasses(); renderResults(); renderRecent();
     const mapLevelVideos = arr => {
       if (!Array.isArray(arr)) return arr || null;
       const pub = arr.filter(isPublished).slice().sort(byOrder);
-      return pub.length ? pub.map(v => ({ title: v.title, url: v.url })) : null;
+      return pub.length ? pub.map(v => ({ id: v.id || "", title: v.title, url: v.url })) : null;
     };
 
     LESSONS = data.chapters.filter(isPublished).slice().sort(byOrder).map(ch => ({
@@ -2349,4 +2388,399 @@ renderClasses(); renderResults(); renderRecent();
 
   window.observeReveals = observeReveals;
   observeReveals();
+})();
+
+/* ---- Self-Hosted Internal Analytics & Video Watch Tracker ---- */
+(function initMedhaTracker() {
+  const ANON_KEY = "medha_anon_id";
+  const SESSION_VISIT_KEY = "medha_visit_day";
+  const BATCH_FLUSH_SEC = 10;
+
+  const state = {
+    visitorId: "",
+    activeVideoSession: null,
+    seqCounter: 0
+  };
+
+  function randomToken(len = 16) {
+    const chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+    let out = "";
+    try {
+      if (typeof crypto !== "undefined" && crypto.getRandomValues) {
+        const arr = new Uint8Array(len);
+        crypto.getRandomValues(arr);
+        for (let i = 0; i < len; i++) out += chars[arr[i] % chars.length];
+        return out;
+      }
+    } catch {}
+    for (let i = 0; i < len; i++) out += chars[Math.floor(Math.random() * chars.length)];
+    return out;
+  }
+
+  function getOrCreateVisitorId() {
+    if (state.visitorId) return state.visitorId;
+    try {
+      const existing = localStorage.getItem(ANON_KEY);
+      if (existing && /^[A-Za-z0-9_-]{8,96}$/.test(existing)) {
+        state.visitorId = existing;
+        return existing;
+      }
+      const generated = "m_" + randomToken(18);
+      localStorage.setItem(ANON_KEY, generated);
+      state.visitorId = generated;
+      return generated;
+    } catch {
+      state.visitorId = "m_" + randomToken(18);
+      return state.visitorId;
+    }
+  }
+
+  function nextEventId(prefix) {
+    state.seqCounter += 1;
+    return `${prefix}_${Date.now()}_${state.seqCounter}_${randomToken(6)}`;
+  }
+
+  function sanitizeVideoSlug(str) {
+    return String(str || "video").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  }
+
+  function resolveChapterId(lesson) {
+    return lesson.id || `c${lesson.cls}-${lesson.term || "direct"}-ch${lesson.no}`;
+  }
+
+  function resolveVideoId(lesson, levelKey, videoObj) {
+    const chId = resolveChapterId(lesson);
+    return (videoObj && videoObj.id) || `${chId}-${levelKey || "low"}-${sanitizeVideoSlug(videoObj && videoObj.title)}`;
+  }
+
+  function getAnalyticsBase() {
+    if (typeof window !== "undefined" && window.MEDHA_ANALYTICS_API_BASE) {
+      return String(window.MEDHA_ANALYTICS_API_BASE).replace(/\/+$/, "");
+    }
+    if (typeof document !== "undefined" && document.querySelector) {
+      const m = document.querySelector('meta[name="medha-analytics-api"]');
+      if (m && m.content) return String(m.content).trim().replace(/\/+$/, "");
+    }
+    return "/api/analytics";
+  }
+
+  function istDayString(date = new Date()) {
+    return new Date(date.getTime() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  }
+
+  function postTrack(action, payload, preferBeacon = false) {
+    try {
+      if (typeof window !== "undefined" && window.location && window.location.protocol === "file:") return;
+      const url = `${getAnalyticsBase()}/${action}`;
+      const bodyStr = JSON.stringify(payload);
+      if (preferBeacon && typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
+        const blob = typeof Blob === "function" ? new Blob([bodyStr], { type: "application/json" }) : bodyStr;
+        if (navigator.sendBeacon(url, blob)) return;
+      }
+      if (typeof fetch === "function") {
+        fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: bodyStr,
+          keepalive: Boolean(preferBeacon),
+          credentials: "same-origin"
+        }).catch(() => {});
+      }
+    } catch {}
+  }
+
+  function recordVisit() {
+    const visitorId = getOrCreateVisitorId();
+    const day = istDayString();
+    let alreadyCounted = false;
+    try {
+      alreadyCounted = sessionStorage.getItem(SESSION_VISIT_KEY) === day;
+      if (!alreadyCounted) sessionStorage.setItem(SESSION_VISIT_KEY, day);
+    } catch {}
+    if (alreadyCounted) return;
+    postTrack("visit", {
+      visitorId,
+      countVisit: true,
+      eventId: nextEventId("vis")
+    });
+  }
+
+  function trackClassOpen(cls) {
+    if (!cls && cls !== 0) return;
+    postTrack("class", {
+      cls: Number(cls),
+      classId: `class-${cls}`,
+      eventId: nextEventId("cls")
+    });
+  }
+
+  function trackTermOpen(cls, termKey) {
+    if ((!cls && cls !== 0) || termKey === null || termKey === undefined) return;
+    postTrack("term", {
+      cls: Number(cls),
+      termKey: String(termKey),
+      eventId: nextEventId("trm")
+    });
+  }
+
+  function trackChapterOpen(lesson) {
+    if (!lesson) return;
+    postTrack("chapter", {
+      chapterId: resolveChapterId(lesson),
+      cls: Number(lesson.cls),
+      termKey: lesson.term !== undefined && lesson.term !== null ? String(lesson.term) : "direct",
+      eventId: nextEventId("ch")
+    });
+  }
+
+  function trackVideoClick(lesson, levelKey, videoObj) {
+    if (!lesson || !videoObj) return;
+    postTrack("video-click", {
+      videoId: resolveVideoId(lesson, levelKey, videoObj),
+      chapterId: resolveChapterId(lesson),
+      cls: Number(lesson.cls),
+      termKey: lesson.term !== undefined && lesson.term !== null ? String(lesson.term) : "direct",
+      difficultyLevel: levelKey || "low",
+      eventId: nextEventId("vc")
+    });
+  }
+
+  function createVideoSession(videoEl, meta, nowFn = () => Date.now(), senderFn = postTrack) {
+    const sess = {
+      el: videoEl,
+      meta,
+      sessionId: `vs_${Date.now()}_${randomToken(10)}`,
+      started: false,
+      completed: false,
+      buffering: false,
+      seeking: false,
+      stopped: false,
+      segmentStartMs: null,
+      unflushedSec: 0,
+      totalActiveSec: 0,
+      batchSeq: 0,
+      sentSessionStart: false
+    };
+
+    function isHidden() {
+      return typeof document !== "undefined" && Boolean(document.hidden);
+    }
+
+    function canAccumulate(includePausedOrEnded) {
+      if (sess.stopped || sess.completed || sess.segmentStartMs === null || sess.seeking || sess.buffering || isHidden()) {
+        return false;
+      }
+      if (!includePausedOrEnded && (videoEl.paused || videoEl.ended)) {
+        return false;
+      }
+      return true;
+    }
+
+    function settleClock(includePausedOrEnded = false) {
+      if (!canAccumulate(includePausedOrEnded)) {
+        sess.segmentStartMs = null;
+        return;
+      }
+      const now = nowFn();
+      const rawDt = (now - sess.segmentStartMs) / 1000;
+      sess.segmentStartMs = now;
+      if (!Number.isFinite(rawDt) || rawDt <= 0) return;
+      const boundedDt = Math.min(rawDt, 2.5);
+      const rate = Number(videoEl.playbackRate || 1);
+      const safeRate = (Number.isFinite(rate) && rate >= 0.5 && rate <= 2.5) ? rate : 1;
+      const watched = boundedDt * safeRate;
+      sess.unflushedSec += watched;
+      sess.totalActiveSec += watched;
+    }
+
+    function flushBatch(force = false, useBeacon = false) {
+      const whole = Math.floor(sess.unflushedSec);
+      const needSessionAnnouncement = sess.started && !sess.sentSessionStart;
+      if (!needSessionAnnouncement && whole < (force ? 1 : BATCH_FLUSH_SEC)) {
+        return;
+      }
+      const toSend = whole > 0 ? whole : 0;
+      if (toSend > 0) {
+        sess.unflushedSec = Math.max(0, sess.unflushedSec - toSend);
+      }
+      const isNewSession = needSessionAnnouncement;
+      if (isNewSession) sess.sentSessionStart = true;
+
+      const seq = sess.batchSeq;
+      sess.batchSeq += 1;
+
+      senderFn("watch-time", Object.assign({}, sess.meta, {
+        sessionId: sess.sessionId,
+        batchSeq: seq,
+        isNewSession,
+        watchSeconds: toSend
+      }), useBeacon);
+    }
+
+    const onPlay = () => {
+      if (sess.stopped || sess.completed || sess.seeking || isHidden()) return;
+      sess.buffering = false;
+      if (!sess.started) {
+        sess.started = true;
+        sess.segmentStartMs = nowFn();
+        flushBatch(true, false);
+      } else if (sess.segmentStartMs === null) {
+        sess.segmentStartMs = nowFn();
+      }
+    };
+
+    const onWaiting = () => {
+      if (sess.stopped) return;
+      settleClock(false);
+      sess.buffering = true;
+      sess.segmentStartMs = null;
+    };
+
+    const onSeeking = () => {
+      if (sess.stopped) return;
+      settleClock(false);
+      sess.seeking = true;
+      sess.segmentStartMs = null;
+    };
+
+    const onSeeked = () => {
+      if (sess.stopped) return;
+      sess.seeking = false;
+      if (sess.started && !sess.buffering && !videoEl.paused && !videoEl.ended && !isHidden()) {
+        sess.segmentStartMs = nowFn();
+      }
+    };
+
+    const onTimeUpdate = () => {
+      if (sess.stopped || sess.completed) return;
+      if (!sess.seeking && !sess.buffering && !videoEl.paused && !videoEl.ended && !isHidden()) {
+        if (!sess.started) {
+          sess.started = true;
+          sess.segmentStartMs = nowFn();
+          flushBatch(true, false);
+          return;
+        }
+        if (sess.segmentStartMs === null) sess.segmentStartMs = nowFn();
+        else settleClock(false);
+        flushBatch(false, false);
+      }
+    };
+
+    const onPause = () => {
+      if (sess.stopped || sess.completed || videoEl.ended) return;
+      settleClock(true);
+      sess.segmentStartMs = null;
+      flushBatch(true, false);
+    };
+
+    const onEnded = () => {
+      if (sess.stopped || sess.completed) return;
+      settleClock(true);
+      sess.segmentStartMs = null;
+      sess.completed = true;
+      // Round partial final second up gently if >=0.5s
+      if (sess.unflushedSec >= 0.5 && sess.unflushedSec < 1) sess.unflushedSec = 1;
+      flushBatch(true, false);
+    };
+
+    const onVisibilityChange = () => {
+      if (sess.stopped) return;
+      if (isHidden()) {
+        settleClock(false);
+        sess.segmentStartMs = null;
+        flushBatch(true, true);
+      } else if (sess.started && !sess.completed && !sess.buffering && !sess.seeking && !videoEl.paused && !videoEl.ended) {
+        sess.segmentStartMs = nowFn();
+      }
+    };
+
+    function stop(reason = "stop") {
+      if (sess.stopped) return;
+      settleClock(false);
+      sess.segmentStartMs = null;
+      sess.stopped = true;
+      if (sess.started && !sess.completed) {
+        if (sess.unflushedSec >= 0.5 && sess.unflushedSec < 1) sess.unflushedSec = 1;
+        flushBatch(true, reason === "page_hide");
+      }
+      if (videoEl && typeof videoEl.removeEventListener === "function") {
+        videoEl.removeEventListener("play", onPlay);
+        videoEl.removeEventListener("playing", onPlay);
+        videoEl.removeEventListener("canplay", onPlay);
+        videoEl.removeEventListener("waiting", onWaiting);
+        videoEl.removeEventListener("stalled", onWaiting);
+        videoEl.removeEventListener("seeking", onSeeking);
+        videoEl.removeEventListener("seeked", onSeeked);
+        videoEl.removeEventListener("timeupdate", onTimeUpdate);
+        videoEl.removeEventListener("pause", onPause);
+        videoEl.removeEventListener("ended", onEnded);
+      }
+      if (typeof document !== "undefined" && document.removeEventListener) {
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+      }
+    }
+
+    if (videoEl && typeof videoEl.addEventListener === "function") {
+      videoEl.addEventListener("play", onPlay);
+      videoEl.addEventListener("playing", onPlay);
+      videoEl.addEventListener("canplay", onPlay);
+      videoEl.addEventListener("waiting", onWaiting);
+      videoEl.addEventListener("stalled", onWaiting);
+      videoEl.addEventListener("seeking", onSeeking);
+      videoEl.addEventListener("seeked", onSeeked);
+      videoEl.addEventListener("timeupdate", onTimeUpdate);
+      videoEl.addEventListener("pause", onPause);
+      videoEl.addEventListener("ended", onEnded);
+    }
+    if (typeof document !== "undefined" && document.addEventListener) {
+      document.addEventListener("visibilitychange", onVisibilityChange);
+    }
+
+    sess.stop = stop;
+    sess.settleClock = settleClock;
+    sess.flushBatch = flushBatch;
+    return sess;
+  }
+
+  function stopActiveVideo(reason) {
+    if (state.activeVideoSession) {
+      state.activeVideoSession.stop(reason);
+      state.activeVideoSession = null;
+    }
+  }
+
+  function attachVideoWatch(videoEl, lesson, levelKey, videoObj) {
+    stopActiveVideo("replace_video");
+    if (!videoEl || !lesson || !videoObj) return null;
+    const meta = {
+      videoId: resolveVideoId(lesson, levelKey, videoObj),
+      chapterId: resolveChapterId(lesson),
+      cls: Number(lesson.cls),
+      termKey: lesson.term !== undefined && lesson.term !== null ? String(lesson.term) : "direct",
+      difficultyLevel: levelKey || "low"
+    };
+    state.activeVideoSession = createVideoSession(videoEl, meta);
+    return state.activeVideoSession;
+  }
+
+  if (typeof window !== "undefined") {
+    if (typeof window.addEventListener === "function") {
+      window.addEventListener("pagehide", () => stopActiveVideo("page_hide"));
+      window.addEventListener("beforeunload", () => stopActiveVideo("page_hide"));
+    }
+    // Non-blocking visit count after page bootstrap
+    setTimeout(recordVisit, 0);
+  }
+
+  window.MEDHA_TRACKER = {
+    recordVisit,
+    trackClassOpen,
+    trackTermOpen,
+    trackChapterOpen,
+    trackVideoClick,
+    attachVideoWatch,
+    stopActiveVideo,
+    createVideoSession,
+    getState: () => state
+  };
 })();

@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-12T10:50:18.678Z",
+  "updatedAt": "2026-12-12T11:53:07.942Z",
   "publishedAt": "2026-12-12T10:50:18.678Z",
-  "hasUnpublishedChanges": false,
+  "hasUnpublishedChanges": true,
   "classes": [
     {
       "id": "class-6",
@@ -111,7 +111,7 @@
       "desc": "",
       "order": 1,
       "status": "published",
-      "added": "",
+      "added": "2026-12-12",
       "levels": {
         "low": [],
         "medium": [],

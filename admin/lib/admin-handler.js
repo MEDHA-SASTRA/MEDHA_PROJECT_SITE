@@ -1,0 +1,2283 @@
+"use strict";
+
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
+const { execFile } = require("child_process");
+const analyticsStore = require("./analytics-store");
+
+const ADMIN_DIR = path.resolve(__dirname, "..");
+const PROJECT_ROOT = fs.existsSync(path.resolve(ADMIN_DIR, "..", "data"))
+  ? path.resolve(ADMIN_DIR, "..")
+  : ADMIN_DIR;
+const IS_VERCEL = process.env.VERCEL === "1" || process.env.VERCEL === "true";
+
+const DATA_DIR = path.join(PROJECT_ROOT, "data");
+const DATA_FILE = path.join(DATA_DIR, "content.json");
+const VIDEOS_ROOT = path.join(PROJECT_ROOT, "src", "Videos");
+const MANUALS_ROOT = path.join(PROJECT_ROOT, "manuals");
+const AUTH_FILE = path.join(ADMIN_DIR, ".admin-auth.json");
+const ENV_FILE = path.join(ADMIN_DIR, ".env");
+
+function loadEnvFile(filePath) {
+  if (!fs.existsSync(filePath)) return;
+  try {
+    const lines = fs.readFileSync(filePath, "utf8").split(/\r?\n/);
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith("#")) continue;
+      const eq = trimmed.indexOf("=");
+      if (eq <= 0) continue;
+      const key = trimmed.slice(0, eq).trim();
+      let val = trimmed.slice(eq + 1).trim();
+      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+        val = val.slice(1, -1);
+      }
+      if (!Object.prototype.hasOwnProperty.call(process.env, key)) {
+        process.env[key] = val;
+      }
+    }
+  } catch { /* ignore unreadable .env */ }
+}
+
+if (!IS_VERCEL) {
+  loadEnvFile(path.join(PROJECT_ROOT, ".env"));
+  loadEnvFile(ENV_FILE);
+}
+
+function saveEnvUpdates(updates) {
+  if (IS_VERCEL) return;
+  const existing = {};
+  if (fs.existsSync(ENV_FILE)) {
+    fs.readFileSync(ENV_FILE, "utf8").split(/\r?\n/).forEach(line => {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith("#")) return;
+      const eq = trimmed.indexOf("=");
+      if (eq > 0) existing[trimmed.slice(0, eq).trim()] = trimmed.slice(eq + 1).trim();
+    });
+  }
+  for (const [k, v] of Object.entries(updates)) {
+    if (v === null || v === undefined || String(v).trim() === "") {
+      delete existing[k];
+      delete process.env[k];
+    } else {
+      const cleanVal = String(v).replace(/[\r\n]/g, "").trim();
+      existing[k] = cleanVal;
+      process.env[k] = cleanVal;
+    }
+  }
+  const serialized = Object.entries(existing).map(([k, v]) => `${k}=${v}`).join("\n") + (Object.keys(existing).length ? "\n" : "");
+  fs.writeFileSync(ENV_FILE, serialized, "utf8");
+  try { fs.chmodSync(ENV_FILE, 0o600); } catch {}
+}
+
+const COOKIE_NAME = "medha_admin_session";
+const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+const GITHUB_SAFE_LIMIT = 95 * 1024 * 1024;
+const GITHUB_WARN_LIMIT = 50 * 1024 * 1024;
+const BLOB_UPLOAD_LIMIT = 250 * 1024 * 1024;
+
+const loginAttempts = new Map();
+const publishJobs = new Map();
+let customCloudDraftStore = null;
+
+function ensureDir(dir) {
+  fs.mkdirSync(dir, { recursive: true });
+}
+
+function readJsonFile(filePath) {
+  return JSON.parse(fs.readFileSync(filePath, "utf8"));
+}
+
+function writeJsonAtomic(filePath, data) {
+  ensureDir(path.dirname(filePath));
+  const tmp = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(data, null, 2) + "\n", "utf8");
+  fs.renameSync(tmp, filePath);
+}
+
+function emptyContentStructure() {
+  return {
+    version: 1,
+    updatedAt: new Date().toISOString(),
+    publishedAt: null,
+    hasUnpublishedChanges: false,
+    classes: [],
+    terms: [],
+    chapters: [],
+    manuals: [],
+    publishLog: []
+  };
+}
+
+function normalizeContentShape(data) {
+  const d = data && typeof data === "object" ? data : emptyContentStructure();
+  if (!Array.isArray(d.classes)) d.classes = [];
+  if (!Array.isArray(d.terms)) d.terms = [];
+  if (!Array.isArray(d.chapters)) d.chapters = [];
+  if (!Array.isArray(d.manuals)) d.manuals = [];
+  if (!Array.isArray(d.publishLog)) d.publishLog = [];
+  return d;
+}
+
+/* ---- Cloud Draft & Job State Store (Vercel KV / Private Blob / Injected Test) ---- */
+async function cloudGetJson(key, blobPath) {
+  if (customCloudDraftStore) return customCloudDraftStore.get(key) || null;
+  const redis = analyticsStore.getRedisConfig();
+  if (redis.enabled) {
+    const [raw] = await analyticsStore.execRedisPipeline([["GET", key]]);
+    if (!raw) return null;
+    try { return JSON.parse(raw); } catch { return null; }
+  }
+  const blob = analyticsStore.getBlobConfig();
+  if (blob.enabled) {
+    const listRes = await analyticsStore.blobFetch("list", { prefix: blobPath, limit: 10 });
+    const match = (listRes.blobs || []).find(b => b.pathname === blobPath);
+    if (!match) return null;
+    return await analyticsStore.blobFetch("get", { url: match.downloadUrl || match.url });
+  }
+  return null;
+}
+
+async function cloudSetJson(key, blobPath, obj) {
+  if (customCloudDraftStore) {
+    customCloudDraftStore.set(key, JSON.parse(JSON.stringify(obj)));
+    return;
+  }
+  const redis = analyticsStore.getRedisConfig();
+  if (redis.enabled) {
+    await analyticsStore.execRedisPipeline([["SET", key, JSON.stringify(obj)]]);
+    return;
+  }
+  const blob = analyticsStore.getBlobConfig();
+  if (blob.enabled) {
+    const res = await analyticsStore.blobFetch("put", {
+      pathname: blobPath,
+      allowOverwrite: true,
+      contentType: "application/json",
+      body: JSON.stringify(obj, null, 2)
+    });
+    if (!res.ok) throw new Error(`Persistent blob save failed (${res.status}): ${res.text || ""}`);
+    return;
+  }
+  const err = new Error("Persistent storage is not configured on Vercel. Set BLOB_READ_WRITE_TOKEN or UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN.");
+  err.status = 503;
+  throw err;
+}
+
+/* ---- GitHub REST API Helpers ---- */
+function getGithubApiConfig() {
+  const token = String(process.env.GITHUB_TOKEN || "").trim();
+  const repoRaw = String(process.env.GITHUB_REPO || "").trim();
+  const ownerRepo = repoRaw.replace(/^https?:\/\/github\.com\//i, "").replace(/\.git$/i, "").replace(/^\/+|\/+$/g, "");
+  const branch = String(process.env.GITHUB_BRANCH || "main").trim() || "main";
+  return {
+    enabled: Boolean(token && /^[^/]+\/[^/]+$/.test(ownerRepo)),
+    hasToken: Boolean(token),
+    token,
+    ownerRepo,
+    branch,
+    githubRepoUrl: ownerRepo ? `https://github.com/${ownerRepo}` : ""
+  };
+}
+
+async function githubApiRequest(urlPath, { method = "GET", body = null } = {}) {
+  const cfg = getGithubApiConfig();
+  if (!cfg.token) throw new Error("GITHUB_TOKEN is not configured.");
+  const res = await fetch(`https://api.github.com${urlPath}`, {
+    method,
+    headers: {
+      Authorization: `Bearer ${cfg.token}`,
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+      "User-Agent": "MEDHA-Admin-Backend",
+      ...(body ? { "Content-Type": "application/json" } : {})
+    },
+    body: body ? JSON.stringify(body) : undefined,
+    cache: "no-store"
+  });
+  const text = await res.text();
+  let json = null;
+  try { json = JSON.parse(text); } catch {}
+  return { ok: res.ok, status: res.status, json, text };
+}
+
+async function githubReadFile(relPath) {
+  const cfg = getGithubApiConfig();
+  if (!cfg.ownerRepo || !cfg.token) return null;
+  const res = await githubApiRequest(`/repos/${cfg.ownerRepo}/contents/${encodeURI(relPath)}?ref=${encodeURIComponent(cfg.branch)}`);
+  if (res.status === 404) return null;
+  if (!res.ok || !res.json) {
+    throw new Error((res.json && res.json.message) || `GitHub read failed (${res.status})`);
+  }
+  const contentText = Buffer.from(String(res.json.content || "").replace(/\n/g, ""), "base64").toString("utf8");
+  return { sha: res.json.sha, text: contentText };
+}
+
+async function githubCommitFile(relPath, contentTextOrBuf, message) {
+  const cfg = getGithubApiConfig();
+  if (!cfg.enabled) {
+    throw new Error("GitHub API credentials missing. Set GITHUB_TOKEN, GITHUB_REPO (owner/repo), and GITHUB_BRANCH in environment variables.");
+  }
+  let existingSha = "";
+  const existing = await githubApiRequest(`/repos/${cfg.ownerRepo}/contents/${encodeURI(relPath)}?ref=${encodeURIComponent(cfg.branch)}`);
+  if (existing.ok && existing.json && existing.json.sha) {
+    existingSha = existing.json.sha;
+  } else if (existing.status !== 404) {
+    throw new Error((existing.json && existing.json.message) || `GitHub inspect failed (${existing.status})`);
+  }
+
+  const b64 = Buffer.isBuffer(contentTextOrBuf)
+    ? contentTextOrBuf.toString("base64")
+    : Buffer.from(String(contentTextOrBuf), "utf8").toString("base64");
+
+  const payload = {
+    message,
+    content: b64,
+    branch: cfg.branch
+  };
+  if (existingSha) payload.sha = existingSha;
+
+  const putRes = await githubApiRequest(`/repos/${cfg.ownerRepo}/contents/${encodeURI(relPath)}`, {
+    method: "PUT",
+    body: payload
+  });
+  if (!putRes.ok || !putRes.json || !putRes.json.commit) {
+    throw new Error((putRes.json && putRes.json.message) || `GitHub commit failed (${putRes.status})`);
+  }
+  return {
+    commitSha: putRes.json.commit.sha,
+    commitUrl: putRes.json.commit.html_url || `${cfg.githubRepoUrl}/commit/${putRes.json.commit.sha}`
+  };
+}
+
+async function loadContentAsync() {
+  if (!IS_VERCEL) {
+    if (!fs.existsSync(DATA_FILE)) return emptyContentStructure();
+    return normalizeContentShape(readJsonFile(DATA_FILE));
+  }
+
+  const draft = await cloudGetJson("medha:cms:draft_content", "cms/draft-content.json");
+  if (draft) return normalizeContentShape(draft);
+
+  // Bootstrap from GitHub repository's live data/content.json
+  const gh = getGithubApiConfig();
+  if (gh.enabled) {
+    try {
+      const ghFile = await githubReadFile("data/content.json");
+      if (ghFile && ghFile.text) {
+        return normalizeContentShape(JSON.parse(ghFile.text));
+      }
+    } catch { /* fall through */ }
+  }
+
+  // Optional local fallback snapshot if present
+  if (fs.existsSync(DATA_FILE)) {
+    return normalizeContentShape(readJsonFile(DATA_FILE));
+  }
+  return emptyContentStructure();
+}
+
+async function saveContentAsync(data, markUnpublished = true) {
+  data.updatedAt = new Date().toISOString();
+  if (markUnpublished) data.hasUnpublishedChanges = true;
+  if (!IS_VERCEL) {
+    writeJsonAtomic(DATA_FILE, data);
+    return;
+  }
+  await cloudSetJson("medha:cms:draft_content", "cms/draft-content.json", data);
+}
+
+// Synchronous compatibility helper retained for local callers/tests
+function readContent() {
+  if (!fs.existsSync(DATA_FILE)) return emptyContentStructure();
+  return normalizeContentShape(readJsonFile(DATA_FILE));
+}
+
+function saveContent(data, markUnpublished = true) {
+  data.updatedAt = new Date().toISOString();
+  if (markUnpublished) data.hasUnpublishedChanges = true;
+  writeJsonAtomic(DATA_FILE, data);
+}
+
+function sanitizeSlug(name, fallback = "item") {
+  const clean = String(name || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 64);
+  return clean || fallback;
+}
+
+function safeResolveInside(baseDir, relPath) {
+  const cleanRel = String(relPath || "").replace(/^[/\\]+/, "");
+  const resolved = path.resolve(baseDir, cleanRel);
+  const normBase = path.resolve(baseDir) + path.sep;
+  if (resolved !== path.resolve(baseDir) && !resolved.startsWith(normBase)) return null;
+  return resolved;
+}
+
+function toProjectRel(absPath) {
+  return path.relative(PROJECT_ROOT, absPath).replace(/\\/g, "/");
+}
+
+function slugId(prefix) {
+  return `${prefix}-${Date.now().toString(36)}-${crypto.randomBytes(3).toString("hex")}`;
+}
+
+/* ---- Auth Helpers ---- */
+let fallbackEphemeralSecret = crypto.randomBytes(32).toString("hex");
+
+function getAuthConfig() {
+  if (process.env.MEDHA_ADMIN_USER && (process.env.MEDHA_ADMIN_PASS || process.env.MEDHA_ADMIN_PASS_HASH)) {
+    const salt = process.env.MEDHA_ADMIN_SALT || "env-medha-salt-v1";
+    const hash = process.env.MEDHA_ADMIN_PASS_HASH
+      ? String(process.env.MEDHA_ADMIN_PASS_HASH).trim()
+      : crypto.scryptSync(process.env.MEDHA_ADMIN_PASS, salt, 64).toString("hex");
+    return {
+      source: "env",
+      username: process.env.MEDHA_ADMIN_USER,
+      salt,
+      passwordHash: hash,
+      sessionSecret: process.env.MEDHA_SESSION_SECRET || fallbackEphemeralSecret
+    };
+  }
+  if (!IS_VERCEL && fs.existsSync(AUTH_FILE)) {
+    try {
+      const cfg = readJsonFile(AUTH_FILE);
+      if (cfg && cfg.username && cfg.salt && cfg.passwordHash && cfg.sessionSecret) {
+        return { source: "file", ...cfg };
+      }
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+function hashPassword(password, salt = crypto.randomBytes(16).toString("hex")) {
+  const hash = crypto.scryptSync(String(password), salt, 64).toString("hex");
+  return { salt, passwordHash: hash };
+}
+
+function verifyPassword(password, salt, expectedHex) {
+  const actual = crypto.scryptSync(String(password), salt, 64);
+  const expected = Buffer.from(expectedHex, "hex");
+  if (actual.length !== expected.length) return false;
+  return crypto.timingSafeEqual(actual, expected);
+}
+
+function signToken(username, secret) {
+  const payloadObj = { u: username, exp: Date.now() + SESSION_TTL_MS };
+  const payload = Buffer.from(JSON.stringify(payloadObj)).toString("base64url");
+  const sig = crypto.createHmac("sha256", secret).update(payload).digest("base64url");
+  return `${payload}.${sig}`;
+}
+
+function verifyToken(token, secret) {
+  if (!token || typeof token !== "string") return null;
+  const dot = token.indexOf(".");
+  if (dot <= 0) return null;
+  const payload = token.slice(0, dot);
+  const sig = token.slice(dot + 1);
+  const expectedSig = crypto.createHmac("sha256", secret).update(payload).digest("base64url");
+  const bufA = Buffer.from(sig);
+  const bufB = Buffer.from(expectedSig);
+  if (bufA.length !== bufB.length || !crypto.timingSafeEqual(bufA, bufB)) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+    if (!parsed || !parsed.u || !parsed.exp || Date.now() > parsed.exp) return null;
+    return parsed.u;
+  } catch {
+    return null;
+  }
+}
+
+function parseCookies(req) {
+  const header = req.headers.cookie || "";
+  const out = {};
+  header.split(";").forEach(part => {
+    const idx = part.indexOf("=");
+    if (idx > 0) {
+      out[part.slice(0, idx).trim()] = decodeURIComponent(part.slice(idx + 1).trim());
+    }
+  });
+  return out;
+}
+
+function getAuthenticatedUser(req) {
+  const cfg = getAuthConfig();
+  if (!cfg) return null;
+  const cookies = parseCookies(req);
+  const token = cookies[COOKIE_NAME];
+  const user = verifyToken(token, cfg.sessionSecret);
+  if (user && user === cfg.username) return user;
+  return null;
+}
+
+function setSessionCookie(req, res, token) {
+  const maxAge = Math.floor(SESSION_TTL_MS / 1000);
+  const isHttps = IS_VERCEL || (req.headers && req.headers["x-forwarded-proto"] === "https");
+  res.setHeader(
+    "Set-Cookie",
+    `${COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Path=/; SameSite=Strict; Max-Age=${maxAge}${isHttps ? "; Secure" : ""}`
+  );
+}
+
+function clearSessionCookie(req, res) {
+  const isHttps = IS_VERCEL || (req.headers && req.headers["x-forwarded-proto"] === "https");
+  res.setHeader(
+    "Set-Cookie",
+    `${COOKIE_NAME}=; HttpOnly; Path=/; SameSite=Strict; Max-Age=0${isHttps ? "; Secure" : ""}`
+  );
+}
+
+function checkLoginRateLimit(ip) {
+  const now = Date.now();
+  const entry = loginAttempts.get(ip);
+  if (!entry) return { allowed: true };
+  if (entry.lockUntil && now < entry.lockUntil) {
+    return { allowed: false, retryAfterSec: Math.ceil((entry.lockUntil - now) / 1000) };
+  }
+  if (entry.lockUntil && now >= entry.lockUntil) loginAttempts.delete(ip);
+  return { allowed: true };
+}
+
+function recordFailedLogin(ip) {
+  const entry = loginAttempts.get(ip) || { count: 0, lockUntil: 0 };
+  entry.count += 1;
+  if (entry.count >= 5) {
+    entry.lockUntil = Date.now() + 60 * 1000;
+    entry.count = 0;
+  }
+  loginAttempts.set(ip, entry);
+}
+
+function clearFailedLogins(ip) {
+  loginAttempts.delete(ip);
+}
+
+/* ---- HTTP Helpers ---- */
+function sendJson(res, statusCode, body) {
+  const json = JSON.stringify(body);
+  res.writeHead(statusCode, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store"
+  });
+  res.end(json);
+}
+
+async function readJsonBody(req, maxBytes = 1024 * 1024) {
+  if (req.body !== undefined) {
+    if (typeof req.body === "object" && !Buffer.isBuffer(req.body) && req.body !== null) {
+      return req.body;
+    }
+    if (typeof req.body === "string") {
+      if (!req.body.trim()) return {};
+      return JSON.parse(req.body);
+    }
+  }
+  return await new Promise((resolve, reject) => {
+    let total = 0;
+    const chunks = [];
+    req.on("data", chunk => {
+      total += chunk.length;
+      if (total > maxBytes) {
+        reject(new Error("Request body too large"));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => {
+      if (!chunks.length) return resolve({});
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+      } catch {
+        reject(new Error("Invalid JSON body"));
+      }
+    });
+    req.on("error", reject);
+  });
+}
+
+function runGit(args) {
+  return new Promise((resolve, reject) => {
+    execFile("git", args, { cwd: PROJECT_ROOT, maxBuffer: 2 * 1024 * 1024 }, (err, stdout, stderr) => {
+      if (err) return reject(new Error(stderr || stdout || err.message));
+      resolve((stdout || "").trim());
+    });
+  });
+}
+
+function collectDraftItems(data) {
+  const pending = [];
+  data.classes.filter(c => c.status === "draft").forEach(c => pending.push({ type: "Class", label: c.name || `Class ${c.cls}` }));
+  data.terms.filter(t => t.status === "draft").forEach(t => pending.push({ type: "Term", label: `Class ${t.cls} · ${t.label}` }));
+  data.chapters.forEach(ch => {
+    if (ch.status === "draft") pending.push({ type: "Chapter", label: `Class ${ch.cls} · Ch ${ch.no}: ${ch.title}` });
+    ["low", "medium", "high"].forEach(lv => {
+      ((ch.levels && ch.levels[lv]) || []).filter(v => v.status === "draft").forEach(v => {
+        pending.push({ type: `Video (${lv})`, label: `Class ${ch.cls} · ${ch.title} · ${v.title}` });
+      });
+    });
+  });
+  data.manuals.filter(m => m.status === "draft").forEach(m => pending.push({ type: "Manual PDF", label: `Class ${m.cls} · ${m.title}` }));
+  return pending;
+}
+
+function scanLargeMediaFiles() {
+  if (IS_VERCEL) return { warnings: [], blockers: [] };
+  const warnings = [];
+  const blockers = [];
+  const checkFile = absPath => {
+    let st;
+    try { st = fs.statSync(absPath); } catch { return; }
+    if (!st.isFile()) return;
+    const rel = toProjectRel(absPath);
+    if (st.size > GITHUB_SAFE_LIMIT) blockers.push({ path: rel, sizeBytes: st.size });
+    else if (st.size > GITHUB_WARN_LIMIT) warnings.push({ path: rel, sizeBytes: st.size });
+  };
+  const walk = dir => {
+    if (!fs.existsSync(dir)) return;
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) walk(full);
+      else checkFile(full);
+    }
+  };
+  walk(VIDEOS_ROOT);
+  walk(MANUALS_ROOT);
+  return { warnings, blockers };
+}
+
+function isUrlSafe(u) {
+  const s = String(u || "").trim();
+  if (!s) return false;
+  if (/^(?:javascript|vbscript|data):/i.test(s)) return false;
+  return true;
+}
+
+function cleanVideoRefCount(data, relPath) {
+  const norm = relPath.replace(/^[/\\]+/, "").toLowerCase();
+  let count = 0;
+  for (const ch of data.chapters) {
+    for (const lv of ["low", "medium", "high"]) {
+      for (const v of ((ch.levels && ch.levels[lv]) || [])) {
+        if (String(v.url || "").replace(/^[/\\]+/, "").toLowerCase() === norm) count++;
+      }
+    }
+  }
+  return count;
+}
+
+function cleanManualRefCount(data, relPath) {
+  const norm = relPath.replace(/^[/\\]+/, "").toLowerCase();
+  return data.manuals.filter(m => String(m.url || "").replace(/^[/\\]+/, "").toLowerCase() === norm).length;
+}
+
+function tryDeleteManagedAsset(baseRoot, relUrl) {
+  if (IS_VERCEL) return;
+  const cleanRel = String(relUrl || "").replace(/^[/\\]+/, "");
+  if (!cleanRel || /^https?:\/\//i.test(cleanRel)) return;
+  const abs = safeResolveInside(PROJECT_ROOT, cleanRel);
+  if (!abs) return;
+  const resolvedBase = path.resolve(baseRoot) + path.sep;
+  if (!abs.startsWith(resolvedBase)) return;
+  try {
+    if (fs.existsSync(abs) && fs.statSync(abs).isFile()) fs.unlinkSync(abs);
+  } catch { /* ignore cleanup errors */ }
+}
+
+function computeStats(data) {
+  let totalVideos = 0;
+  const recentUploads = [];
+  data.chapters.forEach(ch => {
+    ["low", "medium", "high"].forEach(lv => {
+      const arr = (ch.levels && ch.levels[lv]) || [];
+      totalVideos += arr.length;
+      arr.forEach(v => {
+        recentUploads.push({
+          kind: "video",
+          id: v.id,
+          title: v.title,
+          meta: `Class ${ch.cls} · Ch ${ch.no}: ${ch.title} · ${lv.toUpperCase()}`,
+          status: v.status || "published",
+          uploadedAt: v.uploadedAt || data.updatedAt || "",
+          storage: v.storage || "local",
+          url: v.url
+        });
+      });
+    });
+  });
+  data.manuals.forEach(m => {
+    recentUploads.push({
+      kind: "manual",
+      id: m.id,
+      title: m.title,
+      meta: `Class ${m.cls}${m.termKey ? ` · ${m.termKey === "full" ? "Full Syllabus" : "Term " + m.termKey}` : ""}`,
+      status: m.status || "published",
+      uploadedAt: m.uploadedAt || data.updatedAt || "",
+      url: m.url
+    });
+  });
+  recentUploads.sort((a, b) => String(b.uploadedAt || "").localeCompare(String(a.uploadedAt || "")));
+
+  return {
+    totalClasses: data.classes.length,
+    totalTerms: data.terms.length,
+    totalChapters: data.chapters.length,
+    totalVideos,
+    totalManuals: data.manuals.length,
+    pendingCount: collectDraftItems(data).length,
+    recentUploads: recentUploads.slice(0, 12)
+  };
+}
+
+function streamRawUploadToFile(req, destPath, { maxBytes, allowedExts, requirePdfHeader }) {
+  return new Promise((resolve, reject) => {
+    const ext = path.extname(destPath).toLowerCase();
+    if (!allowedExts.includes(ext)) {
+      req.resume();
+      return reject(Object.assign(new Error(`Unsupported file format (${ext}). Allowed: ${allowedExts.join(", ")}`), { statusCode: 400 }));
+    }
+    const declaredLen = Math.max(Number(req.headers["content-length"] || 0), Number(req.headers["x-declared-size"] || 0));
+    if (declaredLen > maxBytes) {
+      req.resume();
+      return reject(Object.assign(new Error("File exceeds GitHub's 100 MB limit (95 MB safe cap). Please use External Storage URL instead."), { statusCode: 413 }));
+    }
+
+    ensureDir(path.dirname(destPath));
+    const tmpPath = `${destPath}.part-${Date.now()}`;
+    const ws = fs.createWriteStream(tmpPath);
+    let received = 0;
+    let firstChunkChecked = false;
+    let aborted = false;
+
+    const cleanup = () => {
+      try { ws.destroy(); } catch {}
+      try { if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath); } catch {}
+    };
+
+    req.on("data", chunk => {
+      if (aborted) return;
+      received += chunk.length;
+      if (received > maxBytes) {
+        aborted = true;
+        cleanup();
+        req.resume();
+        reject(Object.assign(new Error("File exceeds maximum upload limit."), { statusCode: 413 }));
+        return;
+      }
+      if (requirePdfHeader && !firstChunkChecked) {
+        firstChunkChecked = true;
+        if (!chunk.slice(0, 5).toString("latin1").startsWith("%PDF-")) {
+          aborted = true;
+          cleanup();
+          req.resume();
+          reject(Object.assign(new Error("Invalid PDF file signature."), { statusCode: 400 }));
+          return;
+        }
+      }
+      if (!ws.write(chunk)) {
+        req.pause();
+        ws.once("drain", () => req.resume());
+      }
+    });
+
+    req.on("end", () => {
+      if (aborted) return;
+      if (received === 0) {
+        cleanup();
+        return reject(Object.assign(new Error("Empty file upload."), { statusCode: 400 }));
+      }
+      ws.end(() => {
+        try {
+          fs.renameSync(tmpPath, destPath);
+          resolve({ sizeBytes: received });
+        } catch (err) {
+          cleanup();
+          reject(err);
+        }
+      });
+    });
+
+    req.on("error", err => {
+      if (aborted) return;
+      aborted = true;
+      cleanup();
+      reject(err);
+    });
+  });
+}
+
+const SAFE_GIT_ADD_PATHS = [
+  "data/content.json",
+  "script.js",
+  "index.html",
+  "style.css",
+  "vercel.json",
+  ".gitignore",
+  "manuals",
+  "src"
+];
+
+async function getRepoMeta() {
+  if (IS_VERCEL) {
+    const gh = getGithubApiConfig();
+    return {
+      available: gh.enabled,
+      mode: "github-api",
+      branch: gh.branch,
+      remoteUrl: gh.githubRepoUrl,
+      ownerRepo: gh.ownerRepo,
+      githubRepoUrl: gh.githubRepoUrl,
+      hasGithubToken: gh.hasToken
+    };
+  }
+  let branch = "main";
+  let remoteUrl = "";
+  let githubRepoUrl = "";
+  let ownerRepo = "";
+  let available = true;
+  try {
+    branch = await runGit(["rev-parse", "--abbrev-ref", "HEAD"]);
+    remoteUrl = await runGit(["remote", "get-url", "origin"]);
+    const m = remoteUrl.match(/github\.com[:/]([^/]+\/[^/.]+?)(?:\.git)?$/i);
+    if (m) {
+      ownerRepo = m[1];
+      githubRepoUrl = `https://github.com/${ownerRepo}`;
+    }
+  } catch {
+    available = false;
+  }
+  return { available, mode: "git-cli", branch, remoteUrl, ownerRepo, githubRepoUrl, hasGithubToken: getGithubApiConfig().hasToken };
+}
+
+async function stageSafePublishFiles() {
+  const existingPaths = SAFE_GIT_ADD_PATHS.filter(rel => fs.existsSync(path.join(PROJECT_ROOT, rel)));
+  if (!existingPaths.length) return [];
+  await runGit(["add", "--", ...existingPaths]);
+  const stagedRaw = await runGit(["diff", "--cached", "--name-only"]);
+  return stagedRaw ? stagedRaw.split(/\r?\n/).filter(Boolean) : [];
+}
+
+async function getSafeDeployConfigAsync() {
+  let overrides = {};
+  if (IS_VERCEL) {
+    try { overrides = (await cloudGetJson("medha:cms:deploy_config", "cms/deploy-config.json")) || {}; } catch {}
+  }
+  const liveUrl = (overrides.liveUrl || process.env.MEDHA_LIVE_URL || "").trim().replace(/\/+$/, "");
+  const vercelProjectId = (overrides.vercelProjectId || process.env.VERCEL_STUDENT_PROJECT_ID || process.env.VERCEL_PROJECT_ID || "").trim();
+  const vercelTeamId = (overrides.vercelTeamId || process.env.VERCEL_TEAM_ID || "").trim();
+  return {
+    liveUrl,
+    vercelProjectId,
+    vercelTeamId,
+    hasVercelToken: Boolean((process.env.VERCEL_TOKEN || "").trim()),
+    hasGithubToken: Boolean((process.env.GITHUB_TOKEN || "").trim()),
+    githubRepo: (process.env.GITHUB_REPO || "").trim(),
+    githubBranch: (process.env.GITHUB_BRANCH || "main").trim()
+  };
+}
+
+function normalizeHttpUrl(raw) {
+  const s = String(raw || "").trim().replace(/\/+$/, "");
+  if (!s) return "";
+  try {
+    const u = new URL(s);
+    if (u.protocol !== "https:" && u.protocol !== "http:") return "";
+    return u.origin + (u.pathname === "/" ? "" : u.pathname.replace(/\/+$/, ""));
+  } catch {
+    return "";
+  }
+}
+
+async function fetchJsonSafe(url, headers = {}) {
+  const res = await fetch(url, { headers, cache: "no-store" });
+  const text = await res.text();
+  let json = null;
+  try { json = JSON.parse(text); } catch {}
+  return { ok: res.ok, status: res.status, text, json };
+}
+
+async function verifyLiveStudentSite(baseUrl, expectedPublishedAt) {
+  const cleanBase = normalizeHttpUrl(baseUrl);
+  if (!cleanBase) return { ok: false, reason: "Invalid or missing production website URL." };
+  const stamp = Date.now();
+  const contentRes = await fetchJsonSafe(`${cleanBase}/data/content.json?v=${stamp}`);
+  if (!contentRes.ok || !contentRes.json) {
+    return {
+      ok: false,
+      status: contentRes.status,
+      reason: `GET ${cleanBase}/data/content.json returned HTTP ${contentRes.status}${contentRes.text && contentRes.text.includes("DEPLOYMENT_NOT_FOUND") ? " (DEPLOYMENT_NOT_FOUND)" : ""}`
+    };
+  }
+  if (expectedPublishedAt && contentRes.json.publishedAt !== expectedPublishedAt) {
+    return {
+      ok: false,
+      reason: `Live content.json publishedAt (${contentRes.json.publishedAt || "none"}) does not match published snapshot (${expectedPublishedAt}).`
+    };
+  }
+  const scriptRes = await fetchJsonSafe(`${cleanBase}/script.js?v=${stamp}`);
+  if (!scriptRes.ok) {
+    return { ok: false, reason: `GET ${cleanBase}/script.js returned HTTP ${scriptRes.status}.` };
+  }
+  if (!scriptRes.text.includes("loadDynamicContent")) {
+    return { ok: false, reason: "Live script.js is missing dynamic content.json loader (loadDynamicContent)." };
+  }
+  return {
+    ok: true,
+    liveUrl: cleanBase,
+    publishedAt: contentRes.json.publishedAt,
+    chaptersCount: Array.isArray(contentRes.json.chapters) ? contentRes.json.chapters.length : 0
+  };
+}
+
+function setStage(job, key, status, detail = "") {
+  const s = job.stages.find(x => x.key === key);
+  if (s) {
+    s.status = status;
+    if (detail !== undefined) s.detail = detail;
+  }
+  job.updatedAt = new Date().toISOString();
+}
+
+async function promoteAllDraftsAsync(data, { summary, markGitPushed }) {
+  let promoted = 0;
+  data.classes.forEach(c => { if (c.status !== "published") { c.status = "published"; promoted++; } });
+  data.terms.forEach(t => { if (t.status !== "published") { t.status = "published"; promoted++; } });
+  data.chapters.forEach(ch => {
+    if (ch.status !== "published") { ch.status = "published"; promoted++; }
+    ["low", "medium", "high"].forEach(lv => {
+      ((ch.levels && ch.levels[lv]) || []).forEach(v => {
+        if (v.status !== "published") { v.status = "published"; promoted++; }
+      });
+    });
+  });
+  data.manuals.forEach(m => { if (m.status !== "published") { m.status = "published"; promoted++; } });
+
+  const now = new Date().toISOString();
+  data.publishedAt = now;
+  data.hasUnpublishedChanges = false;
+  data.updatedAt = now;
+
+  const logEntry = {
+    id: slugId("pub"),
+    publishedAt: now,
+    summary: summary || (promoted ? `Published ${promoted} update(s) to student site.` : "Published latest content snapshot."),
+    gitCommitted: Boolean(markGitPushed),
+    gitPushed: Boolean(markGitPushed)
+  };
+  data.publishLog.unshift(logEntry);
+  data.publishLog = data.publishLog.slice(0, 30);
+  await saveContentAsync(data, false);
+  return { promoted, now, logEntry };
+}
+
+function sleep(ms) {
+  return new Promise(r => setTimeout(r, ms));
+}
+
+async function runPublishJobLocal(job, { commitMessage, commitAndPush }) {
+  const cfg = await getSafeDeployConfigAsync();
+  const repoMeta = await getRepoMeta();
+
+  try {
+    setStage(job, "save", "running", "Promoting drafts and saving data/content.json...");
+    const data = await loadContentAsync();
+    const mediaCheck = scanLargeMediaFiles();
+    if (commitAndPush && mediaCheck.blockers.length) {
+      throw new Error("Local media exceeds GitHub's 100 MB limit (95 MB cap): " + mediaCheck.blockers.map(b => b.path).join(", "));
+    }
+    const { promoted, now } = await promoteAllDraftsAsync(data, {
+      summary: commitMessage,
+      markGitPushed: commitAndPush
+    });
+    job.publishedAt = now;
+    setStage(job, "save", "done", `Saved data/content.json (${promoted} draft item${promoted === 1 ? "" : "s"} promoted).`);
+
+    if (!commitAndPush) {
+      setStage(job, "commit", "skipped", "Local publish only.");
+      job.finished = true;
+      job.overallStatus = "success";
+      return;
+    }
+
+    setStage(job, "commit", "running", "Staging website files & content.json...");
+    const stagedFiles = await stageSafePublishFiles();
+    let commitSha = "";
+    if (stagedFiles.length) {
+      const msg = commitMessage || `MEDHA Content Update (${now.slice(0, 10)})`;
+      const out = await runGit(["commit", "-m", msg]);
+      job.gitOutput += out + "\n";
+      commitSha = await runGit(["rev-parse", "HEAD"]);
+      setStage(job, "commit", "done", `Committed ${stagedFiles.length} file(s) as ${commitSha.slice(0, 7)}.`);
+    } else {
+      commitSha = await runGit(["rev-parse", "HEAD"]);
+      setStage(job, "commit", "done", `Working changes already committed (${commitSha.slice(0, 7)}).`);
+    }
+    job.commitSha = commitSha;
+    job.shortSha = commitSha.slice(0, 7);
+    if (repoMeta.githubRepoUrl) job.commitUrl = `${repoMeta.githubRepoUrl}/commit/${commitSha}`;
+
+    setStage(job, "push", "running", `Pushing ${repoMeta.branch} to origin...`);
+    const pushOut = await runGit(["push", "origin", repoMeta.branch]);
+    if (pushOut) job.gitOutput += pushOut + "\n";
+    setStage(job, "push", "done", `Pushed ${job.shortSha} to origin/${repoMeta.branch}.`);
+
+    const vercelToken = (process.env.VERCEL_TOKEN || "").trim();
+    const projectId = cfg.vercelProjectId;
+    const teamParam = cfg.vercelTeamId ? `&teamId=${encodeURIComponent(cfg.vercelTeamId)}` : "";
+    let resolvedLiveUrl = cfg.liveUrl;
+
+    if (vercelToken && projectId) {
+      setStage(job, "triggered", "running", "Waiting for Vercel to detect GitHub commit...");
+      let dep = null;
+      const deadline = Date.now() + 180 * 1000;
+      while (Date.now() < deadline) {
+        const listRes = await fetchJsonSafe(
+          `https://api.vercel.com/v6/deployments?projectId=${encodeURIComponent(projectId)}&limit=10${teamParam}`,
+          { Authorization: `Bearer ${vercelToken}` }
+        );
+        if (listRes.ok && listRes.json && Array.isArray(listRes.json.deployments)) {
+          dep = listRes.json.deployments.find(d => d.meta && d.meta.githubCommitSha === commitSha) || null;
+          if (dep) break;
+        } else if (listRes.status === 401 || listRes.status === 403) {
+          throw new Error(`Vercel API authentication failed (HTTP ${listRes.status}). Check VERCEL_TOKEN.`);
+        }
+        await sleep(2500);
+      }
+      if (!dep) {
+        setStage(job, "triggered", "warning", `Commit ${job.shortSha} pushed, but Vercel deployment was not detected within 3 minutes.`);
+        job.overallStatus = "warning";
+        job.finished = true;
+        return;
+      }
+      job.deploymentId = dep.uid;
+      job.inspectorUrl = dep.inspectorUrl || "";
+      job.deploymentUrl = dep.url ? `https://${dep.url}` : "";
+      setStage(job, "triggered", "done", `Deployment triggered (${dep.uid}).`);
+
+      setStage(job, "building", "running", `Vercel deployment state: ${dep.readyState || dep.state || "BUILDING"}`);
+      while (Date.now() < deadline) {
+        const detRes = await fetchJsonSafe(
+          `https://api.vercel.com/v13/deployments/${encodeURIComponent(dep.uid)}${teamParam ? "?" + teamParam.slice(1) : ""}`,
+          { Authorization: `Bearer ${vercelToken}` }
+        );
+        if (detRes.ok && detRes.json) {
+          dep = detRes.json;
+          const st = dep.readyState || dep.status || dep.state;
+          setStage(job, "building", "running", `Vercel build status: ${st}`);
+          if (st === "READY") break;
+          if (st === "ERROR" || st === "CANCELED") {
+            setStage(job, "building", "error", `Vercel deployment ${st}. Inspect build logs in Vercel.`);
+            job.overallStatus = "error";
+            job.error = `Vercel deployment ${st}`;
+            job.finished = true;
+            return;
+          }
+        }
+        await sleep(3000);
+      }
+
+      const finalState = dep.readyState || dep.status || dep.state;
+      if (finalState !== "READY") {
+        setStage(job, "building", "warning", `Vercel build still in state ${finalState}. Check Vercel dashboard.`);
+        job.overallStatus = "warning";
+        job.finished = true;
+        return;
+      }
+      setStage(job, "building", "done", "Vercel build completed cleanly.");
+      const aliases = Array.isArray(dep.alias) ? dep.alias : [];
+      if (dep.target !== "production") {
+        setStage(job, "ready", "warning", `Deployment is READY as preview (target=${dep.target}), not production.`);
+        job.overallStatus = "warning";
+        job.finished = true;
+        return;
+      }
+      if (!resolvedLiveUrl && aliases.length) resolvedLiveUrl = `https://${aliases[0]}`;
+      job.productionUrl = resolvedLiveUrl || job.deploymentUrl;
+      setStage(job, "ready", "done", `Production deployment READY${aliases.length ? ` (${aliases.join(", ")})` : ""}.`);
+    } else {
+      if (!resolvedLiveUrl) {
+        setStage(job, "triggered", "warning", `Pushed ${job.shortSha} to GitHub. Configure Live Student URL and VERCEL_TOKEN + VERCEL_PROJECT_ID to verify rollout.`);
+        job.overallStatus = "warning";
+        job.finished = true;
+        return;
+      }
+      setStage(job, "triggered", "done", `GitHub push delivered (${job.shortSha}); checking ${resolvedLiveUrl}...`);
+      setStage(job, "building", "running", "Waiting for live site content.json to update...");
+      const pollDeadline = Date.now() + 120 * 1000;
+      let propagated = false;
+      while (Date.now() < pollDeadline) {
+        if ((await verifyLiveStudentSite(resolvedLiveUrl, now)).ok) { propagated = true; break; }
+        await sleep(3500);
+      }
+      if (!propagated) {
+        setStage(job, "building", "warning", `Timed out waiting for ${resolvedLiveUrl}/data/content.json to match ${job.shortSha}.`);
+        job.overallStatus = "warning";
+        job.finished = true;
+        return;
+      }
+      setStage(job, "building", "done", "Vercel deployment rolled out.");
+      setStage(job, "ready", "done", `Deployment live at ${resolvedLiveUrl}.`);
+      job.productionUrl = resolvedLiveUrl;
+    }
+
+    if (resolvedLiveUrl) {
+      setStage(job, "verified", "running", `Verifying ${resolvedLiveUrl}/data/content.json...`);
+      const liveCheck = await verifyLiveStudentSite(resolvedLiveUrl, now);
+      if (!liveCheck.ok) {
+        setStage(job, "verified", "error", liveCheck.reason);
+        job.overallStatus = "error";
+        job.error = liveCheck.reason;
+        job.finished = true;
+        return;
+      }
+      job.productionUrl = liveCheck.liveUrl;
+      setStage(job, "verified", "done", `Verified live website (${liveCheck.chaptersCount} chapters at ${liveCheck.liveUrl}).`);
+    } else {
+      setStage(job, "verified", "warning", "Deployment READY, but Live Student URL not set.");
+      job.overallStatus = "warning";
+      job.finished = true;
+      return;
+    }
+
+    job.overallStatus = "success";
+    job.finished = true;
+  } catch (err) {
+    const active = job.stages.find(s => s.status === "running");
+    if (active) { active.status = "error"; active.detail = err.message; }
+    job.overallStatus = "error";
+    job.error = err.message;
+    job.finished = true;
+  }
+}
+
+async function advanceVercelPublishJob(job) {
+  if (job.finished) return job;
+  const cfg = await getSafeDeployConfigAsync();
+  const vercelToken = (process.env.VERCEL_TOKEN || "").trim();
+  const projectId = cfg.vercelProjectId;
+  const teamParam = cfg.vercelTeamId ? `&teamId=${encodeURIComponent(cfg.vercelTeamId)}` : "";
+  let resolvedLiveUrl = cfg.liveUrl || job.productionUrl;
+
+  if (Date.now() - new Date(job.startedAt).getTime() > 240 * 1000) {
+    setStage(job, "building", "warning", "Timed out waiting for Vercel student deployment after 4 minutes.");
+    job.overallStatus = "warning";
+    job.finished = true;
+    return job;
+  }
+
+  if (vercelToken && projectId) {
+    if (!job.deploymentId) {
+      const listRes = await fetchJsonSafe(
+        `https://api.vercel.com/v6/deployments?projectId=${encodeURIComponent(projectId)}&limit=10${teamParam}`,
+        { Authorization: `Bearer ${vercelToken}` }
+      );
+      if (!listRes.ok) {
+        if (listRes.status === 401 || listRes.status === 403) {
+          setStage(job, "triggered", "error", `Vercel API authentication failed (${listRes.status}). Check VERCEL_TOKEN.`);
+          job.overallStatus = "error";
+          job.finished = true;
+        }
+        return job;
+      }
+      const dep = (listRes.json && listRes.json.deployments || []).find(d => d.meta && d.meta.githubCommitSha === job.commitSha);
+      if (!dep) {
+        setStage(job, "triggered", "running", "Waiting for Vercel to detect GitHub commit...");
+        return job;
+      }
+      job.deploymentId = dep.uid;
+      job.inspectorUrl = dep.inspectorUrl || "";
+      job.deploymentUrl = dep.url ? `https://${dep.url}` : "";
+      setStage(job, "triggered", "done", `Student deployment triggered (${dep.uid}).`);
+      setStage(job, "building", "running", `Vercel build state: ${dep.readyState || dep.state || "BUILDING"}`);
+    }
+
+    const detRes = await fetchJsonSafe(
+      `https://api.vercel.com/v13/deployments/${encodeURIComponent(job.deploymentId)}${teamParam ? "?" + teamParam.slice(1) : ""}`,
+      { Authorization: `Bearer ${vercelToken}` }
+    );
+    if (detRes.ok && detRes.json) {
+      const dep = detRes.json;
+      const st = dep.readyState || dep.status || dep.state;
+      if (st === "ERROR" || st === "CANCELED") {
+        setStage(job, "building", "error", `Vercel deployment ${st}. Check Vercel build logs.`);
+        job.overallStatus = "error";
+        job.error = `Vercel deployment ${st}`;
+        job.finished = true;
+        return job;
+      }
+      if (st !== "READY") {
+        setStage(job, "building", "running", `Vercel build status: ${st}`);
+        return job;
+      }
+      setStage(job, "building", "done", "Vercel student build completed cleanly.");
+      const aliases = Array.isArray(dep.alias) ? dep.alias : [];
+      if (dep.target !== "production") {
+        setStage(job, "ready", "warning", `Deployment is READY as preview (target=${dep.target}), not production.`);
+        job.overallStatus = "warning";
+        job.finished = true;
+        return job;
+      }
+      if (!resolvedLiveUrl && aliases.length) resolvedLiveUrl = `https://${aliases[0]}`;
+      job.productionUrl = resolvedLiveUrl || job.deploymentUrl;
+      setStage(job, "ready", "done", `Production deployment READY${aliases.length ? ` (${aliases.join(", ")})` : ""}.`);
+    }
+  } else {
+    setStage(job, "triggered", "done", `GitHub commit ${job.shortSha} pushed.`);
+    if (!resolvedLiveUrl) {
+      setStage(job, "building", "warning", "Set MEDHA_LIVE_URL and VERCEL_TOKEN + VERCEL_STUDENT_PROJECT_ID to verify live Vercel rollout.");
+      job.overallStatus = "warning";
+      job.finished = true;
+      return job;
+    }
+    const check = await verifyLiveStudentSite(resolvedLiveUrl, job.publishedAt);
+    if (!check.ok) {
+      setStage(job, "building", "running", `Waiting for ${resolvedLiveUrl} to serve new content.json...`);
+      return job;
+    }
+    setStage(job, "building", "done", "Live site updated.");
+    setStage(job, "ready", "done", `Live at ${check.liveUrl}.`);
+    job.productionUrl = check.liveUrl;
+  }
+
+  if (resolvedLiveUrl) {
+    setStage(job, "verified", "running", `Verifying ${resolvedLiveUrl}/data/content.json...`);
+    const liveCheck = await verifyLiveStudentSite(resolvedLiveUrl, job.publishedAt);
+    if (!liveCheck.ok) {
+      setStage(job, "verified", "error", liveCheck.reason);
+      job.overallStatus = "error";
+      job.error = liveCheck.reason;
+      job.finished = true;
+      return job;
+    }
+    job.productionUrl = liveCheck.liveUrl;
+    setStage(job, "verified", "done", `Verified live student site (${liveCheck.chaptersCount} chapters).`);
+    job.overallStatus = "success";
+    job.finished = true;
+  } else {
+    setStage(job, "verified", "warning", "Deployment READY, but Live Student URL is not configured.");
+    job.overallStatus = "warning";
+    job.finished = true;
+  }
+  return job;
+}
+
+function getCapabilities() {
+  return {
+    isVercel: IS_VERCEL,
+    directBlobUpload: analyticsStore.getBlobConfig().enabled,
+    githubApiPublishing: getGithubApiConfig().enabled,
+    storage: analyticsStore.getStorageStatus(),
+    maxDirectBodyBytes: IS_VERCEL ? 4 * 1024 * 1024 : GITHUB_SAFE_LIMIT
+  };
+}
+
+/* ---- Main API Router (Shared by Local Server & Vercel Serverless) ---- */
+async function handleApi(req, res, parsedUrl) {
+  const pathname = parsedUrl.pathname;
+  const method = req.method.toUpperCase();
+
+  // Public student-website analytics collection endpoints (rate-limited, catalog-validated)
+  const TRACK_PREFIX = "/api/analytics/";
+  if (method === "POST" && pathname.startsWith(TRACK_PREFIX)) {
+    const action = pathname.slice(TRACK_PREFIX.length);
+    if (["visit", "class", "term", "chapter", "video-click", "watch-time"].includes(action)) {
+      const origin = req.headers.origin;
+      const hostHeader = req.headers.host;
+      if (origin && hostHeader) {
+        try {
+          if (new URL(origin).host !== hostHeader) {
+            return sendJson(res, 403, { error: "Cross-origin tracking rejected." });
+          }
+        } catch {
+          return sendJson(res, 403, { error: "Invalid Origin header." });
+        }
+      }
+      const ip = (req.headers["x-forwarded-for"] || "").split(",")[0].trim() || (req.socket && req.socket.remoteAddress) || "local";
+      if (!analyticsStore.checkRateLimit(ip)) {
+        return sendJson(res, 429, { error: "Analytics rate limit exceeded." });
+      }
+      try {
+        const body = await readJsonBody(req, 16 * 1024);
+        const result = await analyticsStore.recordEvent(action, body, { content: await loadContentAsync() });
+        return sendJson(res, 200, result);
+      } catch (err) {
+        return sendJson(res, err.status || 400, { error: err.message || "Invalid analytics payload." });
+      }
+    }
+  }
+
+  // CSRF defense-in-depth for mutating admin requests
+  if (["POST", "PUT", "DELETE", "PATCH"].includes(method)) {
+    const xrw = req.headers["x-requested-with"];
+    const origin = req.headers.origin;
+    const hostHeader = req.headers.host;
+    if (xrw !== "MEDHA-Admin") {
+      return sendJson(res, 403, { error: "Missing CSRF protection header." });
+    }
+    if (origin && hostHeader) {
+      try {
+        if (new URL(origin).host !== hostHeader) {
+          return sendJson(res, 403, { error: "Cross-origin request rejected." });
+        }
+      } catch {
+        return sendJson(res, 403, { error: "Invalid Origin header." });
+      }
+    }
+  }
+
+  // Auth routes
+  if (pathname === "/api/auth/session" && method === "GET") {
+    const cfg = getAuthConfig();
+    if (!cfg) {
+      return sendJson(res, 200, {
+        authenticated: false,
+        setupRequired: !IS_VERCEL,
+        envMissing: IS_VERCEL,
+        username: null,
+        capabilities: getCapabilities()
+      });
+    }
+    const user = getAuthenticatedUser(req);
+    return sendJson(res, 200, {
+      authenticated: Boolean(user),
+      setupRequired: false,
+      envMissing: false,
+      username: user || null,
+      capabilities: getCapabilities()
+    });
+  }
+
+  if (pathname === "/api/auth/setup" && method === "POST") {
+    if (IS_VERCEL) {
+      return sendJson(res, 403, { error: "Configure MEDHA_ADMIN_USER, MEDHA_ADMIN_PASS, and MEDHA_SESSION_SECRET in Vercel Environment Variables." });
+    }
+    if (getAuthConfig()) {
+      return sendJson(res, 400, { error: "Admin account is already configured." });
+    }
+    const body = await readJsonBody(req);
+    const username = String(body.username || "").trim();
+    const password = String(body.password || "");
+    if (username.length < 3) return sendJson(res, 400, { error: "Username must be at least 3 characters." });
+    if (password.length < 6) return sendJson(res, 400, { error: "Password must be at least 6 characters." });
+
+    const { salt, passwordHash } = hashPassword(password);
+    const sessionSecret = crypto.randomBytes(32).toString("hex");
+    writeJsonAtomic(AUTH_FILE, { username, salt, passwordHash, sessionSecret, createdAt: new Date().toISOString() });
+    try { fs.chmodSync(AUTH_FILE, 0o600); } catch {}
+    const token = signToken(username, sessionSecret);
+    setSessionCookie(req, res, token);
+    return sendJson(res, 201, { authenticated: true, username, capabilities: getCapabilities() });
+  }
+
+  if (pathname === "/api/auth/login" && method === "POST") {
+    const ip = (req.headers["x-forwarded-for"] || "").split(",")[0].trim() || (req.socket && req.socket.remoteAddress) || "local";
+    const rl = checkLoginRateLimit(ip);
+    if (!rl.allowed) return sendJson(res, 429, { error: `Too many failed attempts. Try again in ${rl.retryAfterSec}s.` });
+
+    const cfg = getAuthConfig();
+    if (!cfg) {
+      return sendJson(res, 400, {
+        error: IS_VERCEL
+          ? "Admin credentials missing in Vercel Environment Variables (MEDHA_ADMIN_USER / MEDHA_ADMIN_PASS)."
+          : "Admin account setup required first."
+      });
+    }
+    const body = await readJsonBody(req);
+    const username = String(body.username || "").trim();
+    const password = String(body.password || "");
+    const userBuf = Buffer.from(username);
+    const cfgUserBuf = Buffer.from(cfg.username);
+    const userOk = userBuf.length === cfgUserBuf.length && crypto.timingSafeEqual(userBuf, cfgUserBuf);
+    const passOk = verifyPassword(password, cfg.salt, cfg.passwordHash);
+    if (!userOk || !passOk) {
+      recordFailedLogin(ip);
+      return sendJson(res, 401, { error: "Invalid username or password." });
+    }
+    clearFailedLogins(ip);
+    const token = signToken(cfg.username, cfg.sessionSecret);
+    setSessionCookie(req, res, token);
+    return sendJson(res, 200, { authenticated: true, username: cfg.username, capabilities: getCapabilities() });
+  }
+
+  if (pathname === "/api/auth/logout" && method === "POST") {
+    clearSessionCookie(req, res);
+    return sendJson(res, 200, { ok: true });
+  }
+
+  // Require authentication for all remaining /api endpoints
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return sendJson(res, 401, { error: "Authentication required." });
+  }
+
+  if (pathname === "/api/auth/change-password" && method === "POST") {
+    const cfg = getAuthConfig();
+    if (!cfg || cfg.source !== "file") {
+      return sendJson(res, 400, { error: "Password changes are managed via Vercel / server environment variables in this mode." });
+    }
+    const body = await readJsonBody(req);
+    if (!verifyPassword(String(body.currentPassword || ""), cfg.salt, cfg.passwordHash)) {
+      return sendJson(res, 401, { error: "Current password is incorrect." });
+    }
+    const nextPass = String(body.newPassword || "");
+    if (nextPass.length < 6) return sendJson(res, 400, { error: "New password must be at least 6 characters." });
+    const { salt, passwordHash } = hashPassword(nextPass);
+    cfg.salt = salt;
+    cfg.passwordHash = passwordHash;
+    cfg.updatedAt = new Date().toISOString();
+    const { source, ...toWrite } = cfg;
+    writeJsonAtomic(AUTH_FILE, toWrite);
+    return sendJson(res, 200, { ok: true });
+  }
+
+  /* ---- Dashboard & Content Overview ---- */
+  if (pathname === "/api/content" && method === "GET") {
+    const data = await loadContentAsync();
+    return sendJson(res, 200, {
+      content: data,
+      stats: computeStats(data),
+      draftItems: collectDraftItems(data),
+      mediaCheck: scanLargeMediaFiles(),
+      capabilities: getCapabilities()
+    });
+  }
+
+  /* ---- Direct-to-Storage Upload Token (Vercel Blob for Large Video/PDF Bypass) ---- */
+  if (pathname === "/api/blob/upload-token" && method === "POST") {
+    const blobCfg = analyticsStore.getBlobConfig();
+    if (!blobCfg.enabled) {
+      return sendJson(res, 400, { error: "BLOB_READ_WRITE_TOKEN is not configured for direct file uploads." });
+    }
+    const body = await readJsonBody(req);
+    const kind = body.kind === "manual" ? "manual" : "video";
+    const fileName = String(body.fileName || (kind === "manual" ? "manual.pdf" : "video.mp4"));
+    const ext = path.extname(fileName).toLowerCase();
+    const allowedExts = kind === "manual" ? [".pdf"] : [".mp4", ".webm", ".mov", ".m4v"];
+    if (!allowedExts.includes(ext)) {
+      return sendJson(res, 400, { error: `Unsupported format (${ext}). Allowed: ${allowedExts.join(", ")}` });
+    }
+    const cls = Number(body.cls || 0);
+    const folder = kind === "manual" ? `manuals/Class_${cls || "general"}` : `videos/Class_${cls || "general"}`;
+    const baseName = sanitizeSlug(path.basename(fileName, ext), kind);
+    const targetPath = `${folder}/${baseName}_${Date.now().toString(36)}${ext}`;
+
+    try {
+      const { generateClientTokenFromReadWriteToken } = require("@vercel/blob/client");
+      const clientToken = await generateClientTokenFromReadWriteToken({
+        token: blobCfg.token,
+        pathname: targetPath,
+        allowedContentTypes: kind === "manual"
+          ? ["application/pdf"]
+          : ["video/mp4", "video/webm", "video/quicktime", "video/x-m4v"],
+        maximumSizeInBytes: BLOB_UPLOAD_LIMIT
+      });
+      return sendJson(res, 200, {
+        clientToken,
+        pathname: targetPath
+      });
+    } catch (err) {
+      return sendJson(res, 500, { error: err.message || "Failed to generate Blob upload token." });
+    }
+  }
+
+  /* ---- Classes CRUD (Part 2: No standard 9-chapter auto-population or button) ---- */
+  if (pathname === "/api/classes" && method === "POST") {
+    const body = await readJsonBody(req);
+    const cls = Number(body.cls);
+    const name = String(body.name || `Class ${cls}`).trim();
+    const status = body.status === "published" ? "published" : "draft";
+    if (!Number.isInteger(cls) || cls < 1 || cls > 12) {
+      return sendJson(res, 400, { error: "Class number must be an integer between 1 and 12." });
+    }
+    const data = await loadContentAsync();
+    if (data.classes.some(c => Number(c.cls) === cls)) {
+      return sendJson(res, 409, { error: `Class ${cls} already exists.` });
+    }
+    const nextOrder = data.classes.reduce((m, c) => Math.max(m, Number(c.order || 0)), 0) + 1;
+    const created = { id: `class-${cls}`, cls, name, order: nextOrder, status };
+    data.classes.push(created);
+
+    await saveContentAsync(data);
+    return sendJson(res, 201, { item: created, content: data, stats: computeStats(data) });
+  }
+
+  if (pathname.startsWith("/api/classes/") && method === "PUT") {
+    const id = decodeURIComponent(pathname.slice("/api/classes/".length));
+    const body = await readJsonBody(req);
+    const data = await loadContentAsync();
+    const target = data.classes.find(c => c.id === id);
+    if (!target) return sendJson(res, 404, { error: "Class not found." });
+
+    if (body.name !== undefined) {
+      const name = String(body.name || "").trim();
+      if (!name) return sendJson(res, 400, { error: "Class name cannot be empty." });
+      target.name = name;
+    }
+    if (body.order !== undefined) target.order = Number(body.order) || target.order;
+    if (body.status === "draft" || body.status === "published") target.status = body.status;
+
+    await saveContentAsync(data);
+    return sendJson(res, 200, { item: target, content: data, stats: computeStats(data) });
+  }
+
+  if (pathname.startsWith("/api/classes/") && method === "DELETE") {
+    const id = decodeURIComponent(pathname.slice("/api/classes/".length));
+    const data = await loadContentAsync();
+    const idx = data.classes.findIndex(c => c.id === id);
+    if (idx === -1) return sendJson(res, 404, { error: "Class not found." });
+    const clsNum = data.classes[idx].cls;
+
+    data.classes.splice(idx, 1);
+    data.terms = data.terms.filter(t => Number(t.cls) !== Number(clsNum));
+    data.chapters = data.chapters.filter(ch => Number(ch.cls) !== Number(clsNum));
+    data.manuals = data.manuals.filter(m => Number(m.cls) !== Number(clsNum));
+    await saveContentAsync(data);
+    return sendJson(res, 200, { ok: true, content: data, stats: computeStats(data) });
+  }
+
+  /* ---- Terms CRUD ---- */
+  if (pathname === "/api/terms" && method === "POST") {
+    const body = await readJsonBody(req);
+    const cls = Number(body.cls);
+    const label = String(body.label || "").trim();
+    const status = body.status === "published" ? "published" : "draft";
+    if (!label) return sendJson(res, 400, { error: "Term label is required." });
+
+    const data = await loadContentAsync();
+    if (!data.classes.some(c => Number(c.cls) === cls)) {
+      return sendJson(res, 404, { error: `Class ${cls} does not exist.` });
+    }
+    const existing = data.terms.filter(t => Number(t.cls) === cls);
+    let termKey = body.termKey !== undefined && String(body.termKey).trim() !== ""
+      ? (/^\d+$/.test(String(body.termKey).trim()) ? Number(body.termKey) : sanitizeSlug(body.termKey, "term"))
+      : null;
+
+    if (termKey === null) {
+      const m = label.match(/^term\s+(\d+)$/i);
+      if (m) termKey = Number(m[1]);
+      else if (/^full\s+syllabus$/i.test(label)) termKey = "full";
+      else termKey = sanitizeSlug(label.toLowerCase(), `t${existing.length + 1}`);
+    }
+    if (existing.some(t => String(t.termKey) === String(termKey))) {
+      termKey = `${termKey}-${existing.length + 1}`;
+    }
+
+    const nextOrder = existing.reduce((m, t) => Math.max(m, Number(t.order || 0)), 0) + 1;
+    const item = { id: slugId(`class-${cls}-term`), cls, termKey, label, order: nextOrder, status };
+    data.terms.push(item);
+    await saveContentAsync(data);
+    return sendJson(res, 201, { item, content: data, stats: computeStats(data) });
+  }
+
+  if (pathname === "/api/terms/reorder" && method === "POST") {
+    const body = await readJsonBody(req);
+    const orderedIds = Array.isArray(body.orderedIds) ? body.orderedIds : [];
+    const data = await loadContentAsync();
+    orderedIds.forEach((id, i) => {
+      const t = data.terms.find(x => x.id === id);
+      if (t) t.order = i + 1;
+    });
+    await saveContentAsync(data);
+    return sendJson(res, 200, { content: data, stats: computeStats(data) });
+  }
+
+  if (pathname.startsWith("/api/terms/") && method === "PUT") {
+    const id = decodeURIComponent(pathname.slice("/api/terms/".length));
+    const body = await readJsonBody(req);
+    const data = await loadContentAsync();
+    const target = data.terms.find(t => t.id === id);
+    if (!target) return sendJson(res, 404, { error: "Term not found." });
+
+    if (body.label !== undefined) {
+      const lbl = String(body.label || "").trim();
+      if (!lbl) return sendJson(res, 400, { error: "Term label cannot be empty." });
+      target.label = lbl;
+    }
+    if (body.order !== undefined) target.order = Number(body.order) || target.order;
+    if (body.status === "draft" || body.status === "published") target.status = body.status;
+
+    await saveContentAsync(data);
+    return sendJson(res, 200, { item: target, content: data, stats: computeStats(data) });
+  }
+
+  if (pathname.startsWith("/api/terms/") && method === "DELETE") {
+    const id = decodeURIComponent(pathname.slice("/api/terms/".length));
+    const data = await loadContentAsync();
+    const idx = data.terms.findIndex(t => t.id === id);
+    if (idx === -1) return sendJson(res, 404, { error: "Term not found." });
+    const removed = data.terms.splice(idx, 1)[0];
+
+    data.chapters.forEach(ch => {
+      if (Number(ch.cls) === Number(removed.cls) && String(ch.termKey) === String(removed.termKey)) ch.termKey = null;
+    });
+    data.manuals.forEach(m => {
+      if (Number(m.cls) === Number(removed.cls) && String(m.termKey) === String(removed.termKey)) m.termKey = null;
+    });
+    await saveContentAsync(data);
+    return sendJson(res, 200, { ok: true, content: data, stats: computeStats(data) });
+  }
+
+  /* ---- Chapters CRUD ---- */
+  if (pathname === "/api/chapters" && method === "POST") {
+    const body = await readJsonBody(req);
+    const cls = Number(body.cls);
+    const title = String(body.title || "").trim();
+    if (!cls || !title) return sendJson(res, 400, { error: "Class and chapter title are required." });
+
+    const data = await loadContentAsync();
+    if (!data.classes.some(c => Number(c.cls) === cls)) {
+      return sendJson(res, 404, { error: `Class ${cls} does not exist.` });
+    }
+    const rawTerm = body.termKey;
+    const termKey = (rawTerm === undefined || rawTerm === null || rawTerm === "")
+      ? null
+      : (/^\d+$/.test(String(rawTerm)) ? Number(rawTerm) : String(rawTerm));
+
+    const peerChapters = data.chapters.filter(ch => Number(ch.cls) === cls && String(ch.termKey ?? "") === String(termKey ?? ""));
+    const nextNo = body.no ? Number(body.no) : peerChapters.reduce((m, c) => Math.max(m, Number(c.no || 0)), 0) + 1;
+    const nextOrder = peerChapters.reduce((m, c) => Math.max(m, Number(c.order || 0)), 0) + 1;
+
+    const item = {
+      id: slugId(`c${cls}-ch`),
+      cls,
+      termKey,
+      no: nextNo,
+      title,
+      topic: String(body.topic || "").trim(),
+      image: String(body.image || "src/cards/default.svg").trim(),
+      desc: String(body.desc || "").trim(),
+      order: nextOrder,
+      status: body.status === "published" ? "published" : "draft",
+      added: body.added || analyticsStore.istDateKey(),
+      levels: { low: [], medium: [], high: [] }
+    };
+    data.chapters.push(item);
+    await saveContentAsync(data);
+    return sendJson(res, 201, { item, content: data, stats: computeStats(data) });
+  }
+
+  if (pathname === "/api/chapters/reorder" && method === "POST") {
+    const body = await readJsonBody(req);
+    const orderedIds = Array.isArray(body.orderedIds) ? body.orderedIds : [];
+    const data = await loadContentAsync();
+    orderedIds.forEach((id, i) => {
+      const ch = data.chapters.find(x => x.id === id);
+      if (ch) { ch.order = i + 1; ch.no = i + 1; }
+    });
+    await saveContentAsync(data);
+    return sendJson(res, 200, { content: data, stats: computeStats(data) });
+  }
+
+  if (pathname.startsWith("/api/chapters/") && method === "PUT") {
+    const id = decodeURIComponent(pathname.slice("/api/chapters/".length));
+    const body = await readJsonBody(req);
+    const data = await loadContentAsync();
+    const ch = data.chapters.find(x => x.id === id);
+    if (!ch) return sendJson(res, 404, { error: "Chapter not found." });
+
+    if (body.title !== undefined) {
+      const title = String(body.title || "").trim();
+      if (!title) return sendJson(res, 400, { error: "Chapter title cannot be empty." });
+      ch.title = title;
+    }
+    if (body.no !== undefined) ch.no = Number(body.no) || ch.no;
+    if (body.order !== undefined) ch.order = Number(body.order) || ch.order;
+    if (body.topic !== undefined) ch.topic = String(body.topic || "").trim();
+    if (body.image !== undefined) ch.image = String(body.image || "src/cards/default.svg").trim();
+    if (body.desc !== undefined) ch.desc = String(body.desc || "").trim();
+    if (body.termKey !== undefined) {
+      const rt = body.termKey;
+      ch.termKey = (rt === null || rt === "") ? null : (/^\d+$/.test(String(rt)) ? Number(rt) : String(rt));
+    }
+    if (body.status === "draft" || body.status === "published") ch.status = body.status;
+
+    await saveContentAsync(data);
+    return sendJson(res, 200, { item: ch, content: data, stats: computeStats(data) });
+  }
+
+  if (pathname.startsWith("/api/chapters/") && method === "DELETE") {
+    const id = decodeURIComponent(pathname.slice("/api/chapters/".length));
+    const data = await loadContentAsync();
+    const idx = data.chapters.findIndex(x => x.id === id);
+    if (idx === -1) return sendJson(res, 404, { error: "Chapter not found." });
+    data.chapters.splice(idx, 1);
+    data.manuals.forEach(m => { if (m.chapterId === id) m.chapterId = null; });
+    await saveContentAsync(data);
+    return sendJson(res, 200, { ok: true, content: data, stats: computeStats(data) });
+  }
+
+  /* ---- Video Management ---- */
+  if (pathname === "/api/videos/register" && method === "POST") {
+    const body = await readJsonBody(req);
+    const { chapterId, level = "low", title, url, sizeBytes = 0, replaceVideoId, status } = body;
+    if (!["low", "medium", "high"].includes(level)) return sendJson(res, 400, { error: "Invalid difficulty level." });
+    const cleanUrl = String(url || "").trim();
+    if (!cleanUrl || !isUrlSafe(cleanUrl)) return sendJson(res, 400, { error: "Valid uploaded video URL required." });
+    const cleanTitle = String(title || "").trim() || "Video";
+
+    const data = await loadContentAsync();
+    const ch = data.chapters.find(x => x.id === chapterId);
+    if (!ch) return sendJson(res, 404, { error: "Target chapter not found." });
+    if (!ch.levels) ch.levels = { low: [], medium: [], high: [] };
+    if (!Array.isArray(ch.levels[level])) ch.levels[level] = [];
+
+    const itemStatus = status === "published" ? "published" : "draft";
+    let savedVideo;
+    if (replaceVideoId) {
+      const existing = ch.levels[level].find(v => v.id === replaceVideoId);
+      if (!existing) return sendJson(res, 404, { error: "Video to replace not found." });
+      existing.title = cleanTitle;
+      existing.url = cleanUrl;
+      existing.storage = "blob";
+      existing.sizeBytes = Number(sizeBytes) || 0;
+      existing.status = itemStatus;
+      existing.uploadedAt = new Date().toISOString();
+      savedVideo = existing;
+    } else {
+      const nextOrder = ch.levels[level].reduce((m, v) => Math.max(m, Number(v.order || 0)), 0) + 1;
+      savedVideo = {
+        id: slugId("vid"),
+        title: cleanTitle,
+        url: cleanUrl,
+        storage: "blob",
+        sizeBytes: Number(sizeBytes) || 0,
+        order: nextOrder,
+        status: itemStatus,
+        uploadedAt: new Date().toISOString()
+      };
+      ch.levels[level].push(savedVideo);
+    }
+    if (!ch.added) ch.added = analyticsStore.istDateKey();
+    await saveContentAsync(data);
+    return sendJson(res, 201, { item: savedVideo, content: data, stats: computeStats(data) });
+  }
+
+  if (pathname === "/api/videos/upload" && method === "POST") {
+    if (IS_VERCEL) {
+      return sendJson(res, 400, { error: "On Vercel, upload files directly via /api/blob/upload-token + /api/videos/register or provide an external Video URL." });
+    }
+    const chapterId = decodeURIComponent(req.headers["x-chapter-id"] || "");
+    const level = String(req.headers["x-level"] || "low").toLowerCase();
+    const rawFileName = decodeURIComponent(req.headers["x-file-name"] || "video.mp4");
+    const title = decodeURIComponent(req.headers["x-title"] || "").trim() || path.basename(rawFileName, path.extname(rawFileName)).replace(/[_-]+/g, " ");
+    const replaceVideoId = decodeURIComponent(req.headers["x-replace-video-id"] || "");
+    const status = req.headers["x-status"] === "published" ? "published" : "draft";
+
+    if (!["low", "medium", "high"].includes(level)) return sendJson(res, 400, { error: "Invalid difficulty level. Use low, medium, or high." });
+    const data = await loadContentAsync();
+    const ch = data.chapters.find(x => x.id === chapterId);
+    if (!ch) return sendJson(res, 404, { error: "Target chapter not found." });
+
+    const termFolder = ch.termKey ? (ch.termKey === "full" ? "Full_Syllabus" : `Term_${sanitizeSlug(ch.termKey)}`) : "Direct";
+    const chFolder = `Chapter_${Number(ch.no || 1)}`;
+    const ext = path.extname(rawFileName).toLowerCase() || ".mp4";
+    const baseName = sanitizeSlug(path.basename(rawFileName, ext), "video");
+    const uniqueName = `${baseName}_${Date.now().toString(36)}${ext}`;
+    const destDir = path.join(VIDEOS_ROOT, `Class_${Number(ch.cls)}`, termFolder, chFolder);
+    const destPath = safeResolveInside(VIDEOS_ROOT, path.relative(VIDEOS_ROOT, path.join(destDir, uniqueName)));
+    if (!destPath) return sendJson(res, 400, { error: "Invalid upload destination." });
+
+    let uploadRes;
+    try {
+      uploadRes = await streamRawUploadToFile(req, destPath, {
+        maxBytes: GITHUB_SAFE_LIMIT,
+        allowedExts: [".mp4", ".webm", ".mov", ".m4v"],
+        requirePdfHeader: false
+      });
+    } catch (err) {
+      return sendJson(res, err.statusCode || 400, { error: err.message });
+    }
+
+    const relUrl = toProjectRel(destPath);
+    if (!ch.levels) ch.levels = { low: [], medium: [], high: [] };
+    if (!Array.isArray(ch.levels[level])) ch.levels[level] = [];
+
+    let savedVideo;
+    if (replaceVideoId) {
+      const existing = ch.levels[level].find(v => v.id === replaceVideoId);
+      if (!existing) return sendJson(res, 404, { error: "Video to replace not found in this level." });
+      const oldUrl = existing.url;
+      existing.title = title;
+      existing.url = relUrl;
+      existing.storage = "local";
+      existing.sizeBytes = uploadRes.sizeBytes;
+      existing.status = status;
+      existing.uploadedAt = new Date().toISOString();
+      savedVideo = existing;
+      if (oldUrl && oldUrl !== relUrl && cleanVideoRefCount(data, oldUrl) === 0) tryDeleteManagedAsset(VIDEOS_ROOT, oldUrl);
+    } else {
+      const nextOrder = ch.levels[level].reduce((m, v) => Math.max(m, Number(v.order || 0)), 0) + 1;
+      savedVideo = {
+        id: slugId("vid"),
+        title,
+        url: relUrl,
+        storage: "local",
+        sizeBytes: uploadRes.sizeBytes,
+        order: nextOrder,
+        status,
+        uploadedAt: new Date().toISOString()
+      };
+      ch.levels[level].push(savedVideo);
+    }
+
+    if (!ch.added) ch.added = analyticsStore.istDateKey();
+    await saveContentAsync(data);
+    return sendJson(res, 201, { item: savedVideo, content: data, stats: computeStats(data) });
+  }
+
+  if (pathname === "/api/videos/external" && method === "POST") {
+    const body = await readJsonBody(req);
+    const { chapterId, level = "low", title, url, replaceVideoId, status } = body;
+    if (!["low", "medium", "high"].includes(level)) return sendJson(res, 400, { error: "Invalid difficulty level." });
+    const cleanUrl = String(url || "").trim();
+    if (!cleanUrl || !isUrlSafe(cleanUrl)) return sendJson(res, 400, { error: "Please enter a valid video URL." });
+    const cleanTitle = String(title || "").trim();
+    if (!cleanTitle) return sendJson(res, 400, { error: "Video title is required." });
+
+    const data = await loadContentAsync();
+    const ch = data.chapters.find(x => x.id === chapterId);
+    if (!ch) return sendJson(res, 404, { error: "Target chapter not found." });
+    if (!ch.levels) ch.levels = { low: [], medium: [], high: [] };
+    if (!Array.isArray(ch.levels[level])) ch.levels[level] = [];
+
+    const itemStatus = status === "published" ? "published" : "draft";
+    let savedVideo;
+    if (replaceVideoId) {
+      const existing = ch.levels[level].find(v => v.id === replaceVideoId);
+      if (!existing) return sendJson(res, 404, { error: "Video to replace not found." });
+      const oldUrl = existing.url;
+      existing.title = cleanTitle;
+      existing.url = cleanUrl;
+      existing.storage = /^https?:\/\//i.test(cleanUrl) ? "external" : "local";
+      existing.status = itemStatus;
+      existing.uploadedAt = new Date().toISOString();
+      savedVideo = existing;
+      if (oldUrl && oldUrl !== cleanUrl && cleanVideoRefCount(data, oldUrl) === 0) tryDeleteManagedAsset(VIDEOS_ROOT, oldUrl);
+    } else {
+      const nextOrder = ch.levels[level].reduce((m, v) => Math.max(m, Number(v.order || 0)), 0) + 1;
+      savedVideo = {
+        id: slugId("vid"),
+        title: cleanTitle,
+        url: cleanUrl,
+        storage: /^https?:\/\//i.test(cleanUrl) ? "external" : "local",
+        order: nextOrder,
+        status: itemStatus,
+        uploadedAt: new Date().toISOString()
+      };
+      ch.levels[level].push(savedVideo);
+    }
+    if (!ch.added) ch.added = analyticsStore.istDateKey();
+    await saveContentAsync(data);
+    return sendJson(res, 201, { item: savedVideo, content: data, stats: computeStats(data) });
+  }
+
+  if (pathname === "/api/videos/reorder" && method === "POST") {
+    const body = await readJsonBody(req);
+    const { chapterId, level, orderedIds } = body;
+    const data = await loadContentAsync();
+    const ch = data.chapters.find(x => x.id === chapterId);
+    if (!ch || !ch.levels || !Array.isArray(ch.levels[level])) return sendJson(res, 404, { error: "Chapter or video level not found." });
+    const list = ch.levels[level];
+    const map = new Map(list.map(v => [v.id, v]));
+    const reordered = [];
+    (orderedIds || []).forEach((id, idx) => {
+      const v = map.get(id);
+      if (v) { v.order = idx + 1; reordered.push(v); map.delete(id); }
+    });
+    for (const leftover of map.values()) {
+      leftover.order = reordered.length + 1;
+      reordered.push(leftover);
+    }
+    ch.levels[level] = reordered;
+    await saveContentAsync(data);
+    return sendJson(res, 200, { content: data, stats: computeStats(data) });
+  }
+
+  if (pathname.startsWith("/api/videos/") && method === "PUT") {
+    const id = decodeURIComponent(pathname.slice("/api/videos/".length));
+    const body = await readJsonBody(req);
+    const data = await loadContentAsync();
+    let foundCh = null, foundLv = null, foundIdx = -1;
+    for (const ch of data.chapters) {
+      for (const lv of ["low", "medium", "high"]) {
+        const arr = (ch.levels && ch.levels[lv]) || [];
+        const i = arr.findIndex(v => v.id === id);
+        if (i !== -1) { foundCh = ch; foundLv = lv; foundIdx = i; break; }
+      }
+      if (foundIdx !== -1) break;
+    }
+    if (foundIdx === -1) return sendJson(res, 404, { error: "Video not found." });
+
+    const video = foundCh.levels[foundLv][foundIdx];
+    if (body.title !== undefined) {
+      const t = String(body.title || "").trim();
+      if (!t) return sendJson(res, 400, { error: "Video title cannot be empty." });
+      video.title = t;
+    }
+    if (body.url !== undefined && isUrlSafe(body.url)) {
+      video.url = String(body.url).trim();
+      video.storage = /^https?:\/\//i.test(video.url) ? "external" : "local";
+    }
+    if (body.status === "draft" || body.status === "published") video.status = body.status;
+    if (body.level && ["low", "medium", "high"].includes(body.level) && body.level !== foundLv) {
+      foundCh.levels[foundLv].splice(foundIdx, 1);
+      if (!Array.isArray(foundCh.levels[body.level])) foundCh.levels[body.level] = [];
+      video.order = foundCh.levels[body.level].length + 1;
+      foundCh.levels[body.level].push(video);
+    }
+    await saveContentAsync(data);
+    return sendJson(res, 200, { item: video, content: data, stats: computeStats(data) });
+  }
+
+  if (pathname.startsWith("/api/videos/") && method === "DELETE") {
+    const id = decodeURIComponent(pathname.slice("/api/videos/".length));
+    const data = await loadContentAsync();
+    let removed = null;
+    for (const ch of data.chapters) {
+      for (const lv of ["low", "medium", "high"]) {
+        const arr = (ch.levels && ch.levels[lv]) || [];
+        const i = arr.findIndex(v => v.id === id);
+        if (i !== -1) { removed = arr.splice(i, 1)[0]; break; }
+      }
+      if (removed) break;
+    }
+    if (!removed) return sendJson(res, 404, { error: "Video not found." });
+    if (removed.url && cleanVideoRefCount(data, removed.url) === 0) tryDeleteManagedAsset(VIDEOS_ROOT, removed.url);
+    await saveContentAsync(data);
+    return sendJson(res, 200, { ok: true, content: data, stats: computeStats(data) });
+  }
+
+  /* ---- Manual Management ---- */
+  if (pathname === "/api/manuals/register" && method === "POST") {
+    const body = await readJsonBody(req);
+    const cls = Number(body.cls);
+    const termKey = (body.termKey === null || body.termKey === "" || body.termKey === undefined)
+      ? null
+      : (/^\d+$/.test(String(body.termKey)) ? Number(body.termKey) : String(body.termKey));
+    const chapterId = body.chapterId || null;
+    const cleanUrl = String(body.url || "").trim();
+    if (!cleanUrl || !isUrlSafe(cleanUrl)) return sendJson(res, 400, { error: "Valid manual PDF URL required." });
+    const title = String(body.title || "").trim() || "Manual PDF";
+    const status = body.status === "published" ? "published" : "draft";
+
+    const data = await loadContentAsync();
+    if (!data.classes.some(c => Number(c.cls) === cls)) return sendJson(res, 404, { error: "Target class not found." });
+
+    let savedManual;
+    if (body.replaceManualId) {
+      const existing = data.manuals.find(m => m.id === body.replaceManualId);
+      if (!existing) return sendJson(res, 404, { error: "Manual to replace not found." });
+      existing.title = title;
+      existing.url = cleanUrl;
+      existing.cls = cls;
+      existing.termKey = termKey;
+      existing.chapterId = chapterId;
+      existing.sizeBytes = Number(body.sizeBytes) || 0;
+      existing.status = status;
+      existing.uploadedAt = new Date().toISOString();
+      savedManual = existing;
+    } else {
+      const nextOrder = data.manuals.filter(m => Number(m.cls) === cls).reduce((m, x) => Math.max(m, Number(x.order || 0)), 0) + 1;
+      savedManual = {
+        id: slugId("man"),
+        title,
+        url: cleanUrl,
+        cls,
+        termKey,
+        chapterId,
+        sizeBytes: Number(body.sizeBytes) || 0,
+        order: nextOrder,
+        status,
+        uploadedAt: new Date().toISOString()
+      };
+      data.manuals.push(savedManual);
+    }
+    await saveContentAsync(data);
+    return sendJson(res, 201, { item: savedManual, content: data, stats: computeStats(data) });
+  }
+
+  if (pathname === "/api/manuals/upload" && method === "POST") {
+    if (IS_VERCEL) {
+      return sendJson(res, 400, { error: "On Vercel, upload large PDFs directly via /api/blob/upload-token + /api/manuals/register." });
+    }
+    const cls = Number(req.headers["x-class"]);
+    const rawTerm = req.headers["x-term-key"] ? decodeURIComponent(req.headers["x-term-key"]) : "";
+    const termKey = rawTerm === "" ? null : (/^\d+$/.test(rawTerm) ? Number(rawTerm) : rawTerm);
+    const chapterId = req.headers["x-chapter-id"] ? decodeURIComponent(req.headers["x-chapter-id"]) : null;
+    const rawFileName = decodeURIComponent(req.headers["x-file-name"] || "manual.pdf");
+    const title = decodeURIComponent(req.headers["x-title"] || "").trim() || path.basename(rawFileName, path.extname(rawFileName)).replace(/[_-]+/g, " ");
+    const replaceManualId = req.headers["x-replace-manual-id"] ? decodeURIComponent(req.headers["x-replace-manual-id"]) : "";
+    const status = req.headers["x-status"] === "published" ? "published" : "draft";
+
+    const data = await loadContentAsync();
+    if (!data.classes.some(c => Number(c.cls) === cls)) return sendJson(res, 404, { error: "Target class not found." });
+
+    const folderParts = [`Class_${cls}`];
+    if (termKey !== null && termKey !== undefined) {
+      folderParts.push(termKey === "full" ? "Full_Syllabus" : `Term_${sanitizeSlug(termKey)}`);
+    }
+    const baseName = sanitizeSlug(path.basename(rawFileName, ".pdf"), "manual");
+    const uniqueName = `${baseName}_${Date.now().toString(36)}.pdf`;
+    const destPath = safeResolveInside(MANUALS_ROOT, path.join(...folderParts, uniqueName));
+    if (!destPath) return sendJson(res, 400, { error: "Invalid upload path." });
+
+    let uploadRes;
+    try {
+      uploadRes = await streamRawUploadToFile(req, destPath, {
+        maxBytes: GITHUB_SAFE_LIMIT,
+        allowedExts: [".pdf"],
+        requirePdfHeader: true
+      });
+    } catch (err) {
+      return sendJson(res, err.statusCode || 400, { error: err.message });
+    }
+
+    const relUrl = toProjectRel(destPath);
+    let savedManual;
+    if (replaceManualId) {
+      const existing = data.manuals.find(m => m.id === replaceManualId);
+      if (!existing) return sendJson(res, 404, { error: "Manual to replace not found." });
+      const oldUrl = existing.url;
+      existing.title = title;
+      existing.url = relUrl;
+      existing.cls = cls;
+      existing.termKey = termKey;
+      existing.chapterId = chapterId || null;
+      existing.sizeBytes = uploadRes.sizeBytes;
+      existing.status = status;
+      existing.uploadedAt = new Date().toISOString();
+      savedManual = existing;
+      if (oldUrl && oldUrl !== relUrl && cleanManualRefCount(data, oldUrl) === 0) tryDeleteManagedAsset(MANUALS_ROOT, oldUrl);
+    } else {
+      const nextOrder = data.manuals.filter(m => Number(m.cls) === cls).reduce((m, x) => Math.max(m, Number(x.order || 0)), 0) + 1;
+      savedManual = {
+        id: slugId("man"),
+        title,
+        url: relUrl,
+        cls,
+        termKey,
+        chapterId: chapterId || null,
+        sizeBytes: uploadRes.sizeBytes,
+        order: nextOrder,
+        status,
+        uploadedAt: new Date().toISOString()
+      };
+      data.manuals.push(savedManual);
+    }
+
+    await saveContentAsync(data);
+    return sendJson(res, 201, { item: savedManual, content: data, stats: computeStats(data) });
+  }
+
+  if (pathname.startsWith("/api/manuals/") && method === "PUT") {
+    const id = decodeURIComponent(pathname.slice("/api/manuals/".length));
+    const body = await readJsonBody(req);
+    const data = await loadContentAsync();
+    const m = data.manuals.find(x => x.id === id);
+    if (!m) return sendJson(res, 404, { error: "Manual not found." });
+
+    if (body.title !== undefined) {
+      const t = String(body.title || "").trim();
+      if (!t) return sendJson(res, 400, { error: "Manual title cannot be empty." });
+      m.title = t;
+    }
+    if (body.cls !== undefined) m.cls = Number(body.cls);
+    if (body.termKey !== undefined) {
+      m.termKey = (body.termKey === null || body.termKey === "") ? null : (/^\d+$/.test(String(body.termKey)) ? Number(body.termKey) : String(body.termKey));
+    }
+    if (body.chapterId !== undefined) m.chapterId = body.chapterId || null;
+    if (body.order !== undefined) m.order = Number(body.order) || m.order;
+    if (body.status === "draft" || body.status === "published") m.status = body.status;
+
+    await saveContentAsync(data);
+    return sendJson(res, 200, { item: m, content: data, stats: computeStats(data) });
+  }
+
+  if (pathname.startsWith("/api/manuals/") && method === "DELETE") {
+    const id = decodeURIComponent(pathname.slice("/api/manuals/".length));
+    const data = await loadContentAsync();
+    const idx = data.manuals.findIndex(x => x.id === id);
+    if (idx === -1) return sendJson(res, 404, { error: "Manual not found." });
+    const removed = data.manuals.splice(idx, 1)[0];
+    if (removed.url && cleanManualRefCount(data, removed.url) === 0) tryDeleteManagedAsset(MANUALS_ROOT, removed.url);
+    await saveContentAsync(data);
+    return sendJson(res, 200, { ok: true, content: data, stats: computeStats(data) });
+  }
+
+  /* ---- Publish & Git/GitHub API/Vercel Workflow ---- */
+  if (pathname === "/api/publish/config" && method === "GET") {
+    const repoMeta = await getRepoMeta();
+    return sendJson(res, 200, { ...(await getSafeDeployConfigAsync()), repo: repoMeta });
+  }
+
+  if (pathname === "/api/publish/config" && method === "POST") {
+    const body = await readJsonBody(req);
+    const updates = {};
+    const cloudUpdates = {};
+    if (body.liveUrl !== undefined) {
+      const cleaned = body.liveUrl ? normalizeHttpUrl(body.liveUrl) : "";
+      if (body.liveUrl && !cleaned) return sendJson(res, 400, { error: "Please enter a valid http:// or https:// production URL." });
+      updates.MEDHA_LIVE_URL = cleaned;
+      cloudUpdates.liveUrl = cleaned;
+    }
+    if (body.vercelProjectId !== undefined) {
+      updates.VERCEL_PROJECT_ID = String(body.vercelProjectId || "").trim();
+      cloudUpdates.vercelProjectId = updates.VERCEL_PROJECT_ID;
+    }
+    if (body.vercelTeamId !== undefined) {
+      updates.VERCEL_TEAM_ID = String(body.vercelTeamId || "").trim();
+      cloudUpdates.vercelTeamId = updates.VERCEL_TEAM_ID;
+    }
+    if (body.vercelToken !== undefined && String(body.vercelToken).trim() !== "") {
+      if (!IS_VERCEL) updates.VERCEL_TOKEN = String(body.vercelToken).trim();
+    }
+    if (IS_VERCEL) {
+      const existing = (await cloudGetJson("medha:cms:deploy_config", "cms/deploy-config.json")) || {};
+      await cloudSetJson("medha:cms:deploy_config", "cms/deploy-config.json", Object.assign({}, existing, cloudUpdates));
+    } else {
+      saveEnvUpdates(updates);
+    }
+    const repoMeta = await getRepoMeta();
+    return sendJson(res, 200, { ok: true, ...(await getSafeDeployConfigAsync()), repo: repoMeta });
+  }
+
+  if (pathname === "/api/publish/status" && method === "GET") {
+    const data = await loadContentAsync();
+    const repoMeta = await getRepoMeta();
+    let gitStatus = "";
+    if (!IS_VERCEL && repoMeta.available) {
+      try { gitStatus = await runGit(["status", "--short", "data", "manuals", "src", "script.js", "vercel.json"]); } catch {}
+    }
+    return sendJson(res, 200, {
+      publishedAt: data.publishedAt,
+      updatedAt: data.updatedAt,
+      hasUnpublishedChanges: Boolean(data.hasUnpublishedChanges),
+      draftItems: collectDraftItems(data),
+      mediaCheck: scanLargeMediaFiles(),
+      publishLog: (data.publishLog || []).slice(0, 10),
+      deployConfig: await getSafeDeployConfigAsync(),
+      capabilities: getCapabilities(),
+      git: {
+        available: repoMeta.available,
+        mode: repoMeta.mode,
+        branch: repoMeta.branch,
+        githubRepoUrl: repoMeta.githubRepoUrl,
+        status: gitStatus
+      }
+    });
+  }
+
+  if (pathname === "/api/publish/start" && method === "POST") {
+    const body = await readJsonBody(req);
+    const commitMessage = String(body.commitMessage || "").trim();
+    const commitAndPush = body.commitAndPush !== false;
+    const jobId = slugId("job");
+    const job = {
+      id: jobId,
+      startedAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      finished: false,
+      overallStatus: "running",
+      commitSha: "",
+      shortSha: "",
+      commitUrl: "",
+      deploymentId: "",
+      deploymentUrl: "",
+      inspectorUrl: "",
+      productionUrl: "",
+      gitOutput: "",
+      error: "",
+      stages: [
+        { key: "save", label: "Saving content", status: "pending", detail: "" },
+        { key: "commit", label: "Committing changes", status: "pending", detail: "" },
+        { key: "push", label: "Pushing to GitHub", status: "pending", detail: "" },
+        { key: "triggered", label: "Vercel deployment triggered", status: "pending", detail: "" },
+        { key: "building", label: "Vercel building", status: "pending", detail: "" },
+        { key: "ready", label: "Deployment ready", status: "pending", detail: "" },
+        { key: "verified", label: "Live website verified", status: "pending", detail: "" }
+      ]
+    };
+
+    if (!IS_VERCEL) {
+      publishJobs.set(jobId, job);
+      if (publishJobs.size > 20) publishJobs.delete(publishJobs.keys().next().value);
+      setImmediate(() => { runPublishJobLocal(job, { commitMessage, commitAndPush }); });
+      return sendJson(res, 202, { jobId, job });
+    }
+
+    // Vercel Serverless Mode: Validate + Save + Commit via GitHub API synchronously, then advance deploy stages across fast poll calls
+    try {
+      setStage(job, "save", "running", "Promoting drafts and saving content snapshot...");
+      const data = await loadContentAsync();
+      const { promoted, now } = await promoteAllDraftsAsync(data, {
+        summary: commitMessage,
+        markGitPushed: commitAndPush
+      });
+      job.publishedAt = now;
+      setStage(job, "save", "done", `Promoted ${promoted} draft item(s).`);
+
+      if (!commitAndPush) {
+        setStage(job, "commit", "skipped", "Saved to persistent storage only.");
+        job.finished = true;
+        job.overallStatus = "success";
+        await cloudSetJson(`medha:cms:job:${jobId}`, `cms/jobs/${jobId}.json`, job);
+        return sendJson(res, 202, { jobId, job });
+      }
+
+      setStage(job, "commit", "running", "Committing data/content.json via GitHub API...");
+      const msg = commitMessage || `MEDHA Content Update (${now.slice(0, 10)})`;
+      const ghCommit = await githubCommitFile("data/content.json", JSON.stringify(data, null, 2) + "\n", msg);
+      job.commitSha = ghCommit.commitSha;
+      job.shortSha = ghCommit.commitSha.slice(0, 7);
+      job.commitUrl = ghCommit.commitUrl;
+      setStage(job, "commit", "done", `Committed data/content.json as ${job.shortSha}.`);
+      setStage(job, "push", "done", `Pushed to GitHub (${getGithubApiConfig().branch}).`);
+      setStage(job, "triggered", "running", "Waiting for Vercel student deployment...");
+
+      await cloudSetJson(`medha:cms:job:${jobId}`, `cms/jobs/${jobId}.json`, job);
+      return sendJson(res, 202, { jobId, job });
+    } catch (err) {
+      const active = job.stages.find(s => s.status === "running");
+      if (active) { active.status = "error"; active.detail = err.message; }
+      job.overallStatus = "error";
+      job.error = err.message;
+      job.finished = true;
+      try { await cloudSetJson(`medha:cms:job:${jobId}`, `cms/jobs/${jobId}.json`, job); } catch {}
+      return sendJson(res, 202, { jobId, job });
+    }
+  }
+
+  if (pathname.startsWith("/api/publish/job/") && method === "GET") {
+    const jobId = decodeURIComponent(pathname.slice("/api/publish/job/".length));
+    if (!IS_VERCEL) {
+      const job = publishJobs.get(jobId);
+      if (!job) return sendJson(res, 404, { error: "Publish job not found." });
+      return sendJson(res, 200, { job });
+    }
+    const job = await cloudGetJson(`medha:cms:job:${jobId}`, `cms/jobs/${jobId}.json`);
+    if (!job) return sendJson(res, 404, { error: "Publish job not found." });
+    if (!job.finished) {
+      await advanceVercelPublishJob(job);
+      await cloudSetJson(`medha:cms:job:${jobId}`, `cms/jobs/${jobId}.json`, job);
+    }
+    return sendJson(res, 200, { job });
+  }
+
+  if (pathname === "/api/publish" && method === "POST") {
+    const body = await readJsonBody(req);
+    const commitAndPush = Boolean(body.commitAndPush);
+    const customMsg = String(body.commitMessage || "").trim();
+
+    const data = await loadContentAsync();
+    const mediaCheck = scanLargeMediaFiles();
+    if (commitAndPush && mediaCheck.blockers.length) {
+      return sendJson(res, 413, {
+        error: "One or more local media files exceed GitHub's 100 MB limit (95 MB safe cap).",
+        blockers: mediaCheck.blockers
+      });
+    }
+
+    const { promoted, now, logEntry } = await promoteAllDraftsAsync(data, {
+      summary: customMsg,
+      markGitPushed: commitAndPush
+    });
+
+    let gitOutput = "";
+    let commitSha = "";
+    if (commitAndPush) {
+      try {
+        if (IS_VERCEL) {
+          const msg = customMsg || `MEDHA Content Update (${now.slice(0, 10)})`;
+          const ghCommit = await githubCommitFile("data/content.json", JSON.stringify(data, null, 2) + "\n", msg);
+          commitSha = ghCommit.commitSha;
+          gitOutput = `Committed via GitHub API: ${ghCommit.commitSha}`;
+        } else {
+          const repoMeta = await getRepoMeta();
+          const stagedFiles = await stageSafePublishFiles();
+          if (stagedFiles.length) {
+            const msg = customMsg || `MEDHA Content Update (${now.slice(0, 10)})`;
+            gitOutput += await runGit(["commit", "-m", msg]) + "\n";
+            commitSha = await runGit(["rev-parse", "HEAD"]);
+            gitOutput += await runGit(["push", "origin", repoMeta.branch]) + "\n";
+          } else {
+            commitSha = await runGit(["rev-parse", "HEAD"]);
+            gitOutput = "No staged changes in content files to commit.";
+          }
+        }
+      } catch (err) {
+        logEntry.gitPushed = false;
+        await saveContentAsync(data, false);
+        return sendJson(res, 500, {
+          error: `Content saved, but GitHub push failed: ${err.message}`,
+          content: data,
+          stats: computeStats(data),
+          gitOutput
+        });
+      }
+    }
+
+    return sendJson(res, 200, {
+      ok: true,
+      promoted,
+      commitSha,
+      logEntry,
+      gitOutput: gitOutput.trim(),
+      content: data,
+      stats: computeStats(data)
+    });
+  }
+
+  /* ---- Self-Hosted Internal Analytics Reporting Endpoints (Admin Authenticated) ---- */
+  if (method === "GET" && ["/api/analytics/summary", "/api/analytics/classes", "/api/analytics/chapters", "/api/analytics/videos"].includes(pathname)) {
+    try {
+      const range = parsedUrl.searchParams.get("range") || "30d";
+      const cls = parsedUrl.searchParams.get("cls") || "all";
+      const term = parsedUrl.searchParams.get("term") || "all";
+      const chapter = parsedUrl.searchParams.get("chapter") || "all";
+      const level = parsedUrl.searchParams.get("level") || "all";
+
+      const report = await analyticsStore.buildAnalyticsReport({
+        range,
+        cls,
+        term,
+        chapter,
+        level,
+        content: await loadContentAsync()
+      });
+
+      if (pathname === "/api/analytics/classes") {
+        return sendJson(res, 200, { range: report.range, timezone: report.timezone, startDate: report.startDate, endDate: report.endDate, updatedAt: report.updatedAt, storage: report.storage, classes: report.classes });
+      }
+      if (pathname === "/api/analytics/chapters") {
+        return sendJson(res, 200, { range: report.range, timezone: report.timezone, startDate: report.startDate, endDate: report.endDate, updatedAt: report.updatedAt, storage: report.storage, chapters: report.chapters });
+      }
+      if (pathname === "/api/analytics/videos") {
+        return sendJson(res, 200, { range: report.range, timezone: report.timezone, startDate: report.startDate, endDate: report.endDate, updatedAt: report.updatedAt, storage: report.storage, videos: report.videos, difficulty: report.difficulty });
+      }
+      return sendJson(res, 200, report);
+    } catch (err) {
+      return sendJson(res, err.status || 500, { error: err.message || "Failed to generate analytics report." });
+    }
+  }
+
+  return sendJson(res, 404, { error: "API endpoint not found." });
+}
+
+module.exports = {
+  handleApi,
+  readContent,
+  saveContent,
+  loadContentAsync,
+  saveContentAsync,
+  DATA_FILE,
+  ADMIN_DIR,
+  PROJECT_ROOT,
+  analyticsStore,
+  safeResolveInside,
+  setCloudDraftStoreForTest: map => { customCloudDraftStore = map; }
+};

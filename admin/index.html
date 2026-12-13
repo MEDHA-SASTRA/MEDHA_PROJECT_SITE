@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>MEDHA Admin – Content &amp; Publishing Portal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Nunito+Sans:wght@400;600;700;800&display=swap">
+  <link rel="stylesheet" href="admin.css">
+</head>
+<body>
+
+  <!-- Authentication Gate (Login / First-Time Setup) -->
+  <div id="authScreen" class="auth-screen" hidden>
+    <div class="auth-card">
+      <div class="auth-brand">
+        <span class="brand-mark">∑</span>
+        <div>
+          <h1>MEDHA Admin</h1>
+          <p id="authSubtitle">Sign in to manage syllabus, videos, manuals &amp; publishing</p>
+        </div>
+      </div>
+
+      <form id="authForm" class="auth-form" autocomplete="on">
+        <div class="field">
+          <label for="authUser">Username</label>
+          <input id="authUser" name="username" type="text" required minlength="3" autocomplete="username" placeholder="Enter admin username">
+        </div>
+        <div class="field">
+          <label for="authPass">Password</label>
+          <div class="pass-wrap">
+            <input id="authPass" name="password" type="password" required minlength="6" autocomplete="current-password" placeholder="Enter password">
+            <button type="button" class="btn-icon" id="togglePassBtn" aria-label="Show password">👁</button>
+          </div>
+        </div>
+        <div class="field" id="authConfirmWrap" hidden>
+          <label for="authPassConfirm">Confirm Password</label>
+          <input id="authPassConfirm" type="password" minlength="6" autocomplete="new-password" placeholder="Re-enter password">
+        </div>
+        <p id="authError" class="form-error" role="alert" hidden></p>
+        <button type="submit" class="btn btn-primary btn-full" id="authSubmitBtn">Sign In</button>
+      </form>
+      <p class="auth-note">File-based CMS · Local server required for filesystem writes &amp; Git publishing</p>
+    </div>
+  </div>
+
+  <!-- Main Admin Application -->
+  <div id="adminShell" class="admin-shell" hidden>
+    <div id="sidebarBackdrop" class="sidebar-backdrop" hidden></div>
+
+    <aside id="sidebar" class="sidebar" aria-label="Admin navigation">
+      <div class="sidebar-head">
+        <div class="sidebar-brand">
+          <span class="brand-mark">∑</span>
+          <div>
+            <strong>MEDHA CMS</strong>
+            <small>Content Portal</small>
+          </div>
+        </div>
+        <button type="button" class="btn-icon mobile-only" id="closeSidebarBtn" aria-label="Close navigation">✕</button>
+      </div>
+
+      <nav class="sidebar-nav" id="sidebarNav">
+        <button type="button" class="nav-item active" data-view="dashboard"><span class="nav-ic">📊</span><span>Dashboard</span></button>
+        <button type="button" class="nav-item" data-view="analytics"><span class="nav-ic">📈</span><span>Website Analytics</span></button>
+        <button type="button" class="nav-item" data-view="classes"><span class="nav-ic">🏫</span><span>Classes</span></button>
+        <button type="button" class="nav-item" data-view="terms"><span class="nav-ic">🗂️</span><span>Terms</span></button>
+        <button type="button" class="nav-item" data-view="chapters"><span class="nav-ic">📘</span><span>Chapters</span></button>
+        <button type="button" class="nav-item" data-view="videos"><span class="nav-ic">🎬</span><span>Videos</span></button>
+        <button type="button" class="nav-item" data-view="manuals"><span class="nav-ic">📄</span><span>Manuals</span></button>
+        <button type="button" class="nav-item" data-view="publish"><span class="nav-ic">🚀</span><span>Publish</span><span id="navPendingBadge" class="badge-pill" hidden>0</span></button>
+      </nav>
+
+      <div class="sidebar-foot">
+        <a href="/" id="previewStudentSiteLink" target="_blank" rel="noopener" class="btn btn-ghost btn-full">Preview Student Site ↗</a>
+        <button type="button" class="btn btn-ghost btn-full" id="changePassOpenBtn">Change Password</button>
+      </div>
+    </aside>
+
+    <div class="admin-main">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="btn-icon mobile-only" id="openSidebarBtn" aria-label="Open navigation">☰</button>
+          <div>
+            <h2 id="viewTitle">Dashboard</h2>
+            <p id="viewSubtitle" class="topbar-sub">MEDHA educational content overview</p>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <span id="publishStatusChip" class="status-chip is-clean">All Published</span>
+          <button type="button" class="btn btn-primary btn-sm" id="quickPublishBtn">Publish Changes</button>
+          <span class="user-pill" id="userLabel">admin</span>
+          <button type="button" class="btn btn-ghost btn-sm" id="logoutBtn">Logout</button>
+        </div>
+      </header>
+
+      <main class="content-area">
+        <!-- 1. DASHBOARD VIEW -->
+        <section id="view-dashboard" class="view-pane active">
+          <div class="stats-grid" id="statsGrid"></div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <h3>Quick Actions</h3>
+            </div>
+            <div class="quick-actions">
+              <button type="button" class="qa-btn" data-qa="classes">➕ Add Class</button>
+              <button type="button" class="qa-btn" data-qa="terms">🗂️ Manage Terms</button>
+              <button type="button" class="qa-btn" data-qa="chapters">📘 Add Chapter</button>
+              <button type="button" class="qa-btn" data-qa="videos">🎬 Upload Video</button>
+              <button type="button" class="qa-btn" data-qa="manuals">📄 Upload PDF Manual</button>
+              <button type="button" class="qa-btn qa-accent" data-qa="publish">🚀 Review &amp; Publish</button>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <h3>Recent Content Uploads</h3>
+              <span class="muted-text" id="lastPubText"></span>
+            </div>
+            <div id="recentUploadsList" class="table-wrap"></div>
+          </div>
+        </section>
+
+        <!-- 2. CLASSES VIEW -->
+        <section id="view-classes" class="view-pane">
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h3>Class Management (Classes 6–12)</h3>
+                <p class="muted-text">Create, rename, or remove classes.</p>
+              </div>
+              <button type="button" class="btn btn-primary" id="addClassBtn">+ Add Class</button>
+            </div>
+            <div id="classesTable" class="table-wrap"></div>
+          </div>
+        </section>
+
+        <!-- 3. TERMS VIEW -->
+        <section id="view-terms" class="view-pane">
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h3>Term Management</h3>
+                <p class="muted-text">Create, edit, reorder terms per class, and view or assign chapters to each term.</p>
+              </div>
+              <div class="head-controls">
+                <select id="termClassSelect" class="select-input" aria-label="Filter terms by class"></select>
+                <button type="button" class="btn btn-primary" id="addTermBtn">+ Add Term</button>
+              </div>
+            </div>
+            <div id="termsList" class="stack-list"></div>
+          </div>
+        </section>
+
+        <!-- 4. CHAPTERS VIEW -->
+        <section id="view-chapters" class="view-pane">
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h3>Chapter Management</h3>
+                <p class="muted-text">Manage chapters, term assignments, ordering, and descriptions.</p>
+              </div>
+              <div class="head-controls">
+                <select id="chapterClassSelect" class="select-input" aria-label="Filter chapters by class"></select>
+                <select id="chapterTermSelect" class="select-input" aria-label="Filter chapters by term"></select>
+                <button type="button" class="btn btn-primary" id="addChapterBtn">+ Add Chapter</button>
+              </div>
+            </div>
+            <div id="chaptersTable" class="table-wrap"></div>
+          </div>
+        </section>
+
+        <!-- 5. VIDEOS VIEW -->
+        <section id="view-videos" class="view-pane">
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h3>Video Management</h3>
+                <p class="muted-text">Upload, preview, replace, delete, and reorder Low, Medium, and High-level videos.</p>
+              </div>
+              <div class="head-controls">
+                <select id="videoClassSelect" class="select-input" aria-label="Select class"></select>
+                <select id="videoTermSelect" class="select-input" aria-label="Select term"></select>
+                <select id="videoChapterSelect" class="select-input" aria-label="Select chapter"></select>
+              </div>
+            </div>
+
+            <div class="level-tabs" id="videoLevelTabs" role="tablist">
+              <button type="button" class="level-tab active" data-level="low">Low Level</button>
+              <button type="button" class="level-tab" data-level="medium">Medium Level</button>
+              <button type="button" class="level-tab" data-level="high">High Level</button>
+            </div>
+
+            <div class="split-grid">
+              <div class="sub-card">
+                <h4 id="videoFormHeading">Add Video</h4>
+                <form id="videoUploadForm" class="stack-form">
+                  <input type="hidden" id="replaceVideoId" value="">
+                  <div class="field">
+                    <label for="videoTitleInput">Video Title</label>
+                    <input id="videoTitleInput" type="text" required placeholder="e.g. Introduction to Sets">
+                  </div>
+                  <div class="field">
+                    <label>Source Type</label>
+                    <div class="radio-row">
+                      <label class="radio-opt"><input type="radio" name="videoSourceMode" value="file" checked> Local Upload (<code>src/Videos/...</code>)</label>
+                      <label class="radio-opt"><input type="radio" name="videoSourceMode" value="external"> External Storage URL (&gt;95 MB / Drive / Cloud)</label>
+                    </div>
+                  </div>
+                  <div class="field" id="videoFileWrap">
+                    <label for="videoFileInput">Select Video File (.mp4, .webm, .mov, max 95 MB for GitHub)</label>
+                    <input id="videoFileInput" type="file" accept=".mp4,.webm,.mov,.m4v,video/*">
+                    <p id="videoSizeHint" class="field-hint"></p>
+                  </div>
+                  <div class="field" id="videoExternalWrap" hidden>
+                    <label for="videoExternalUrlInput">External Video URL (Google Drive, YouTube, or direct MP4 URL)</label>
+                    <input id="videoExternalUrlInput" type="url" placeholder="https://drive.google.com/file/d/.../view">
+                  </div>
+                  <div id="videoProgressWrap" class="progress-wrap" hidden>
+                    <div class="progress-track"><div id="videoProgressBar" class="progress-fill"></div></div>
+                    <span id="videoProgressText" class="muted-text">0%</span>
+                  </div>
+                  <div class="form-actions">
+                    <button type="submit" class="btn btn-primary" id="videoSubmitBtn">Upload &amp; Save Draft</button>
+                    <button type="button" class="btn btn-ghost" id="videoCancelReplaceBtn" hidden>Cancel Replace</button>
+                  </div>
+                </form>
+              </div>
+
+              <div class="sub-card">
+                <div class="sub-card-head">
+                  <h4 id="videoListHeading">Videos in Selected Level</h4>
+                  <span id="videoFolderHint" class="code-chip"></span>
+                </div>
+                <div id="videoItemsList" class="stack-list"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 6. MANUALS VIEW -->
+        <section id="view-manuals" class="view-pane">
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h3>PDF Manual Management</h3>
+                <p class="muted-text">Upload, preview, replace, and assign PDF manuals to classes, terms, or individual chapters.</p>
+              </div>
+              <div class="head-controls">
+                <select id="manualFilterClass" class="select-input" aria-label="Filter manuals by class"></select>
+              </div>
+            </div>
+
+            <div class="split-grid">
+              <div class="sub-card">
+                <h4 id="manualFormHeading">Upload PDF Manual</h4>
+                <form id="manualUploadForm" class="stack-form">
+                  <input type="hidden" id="replaceManualId" value="">
+                  <div class="field">
+                    <label for="manualTitleInput">Manual Title</label>
+                    <input id="manualTitleInput" type="text" required placeholder="e.g. Class 8 Algebra Manual">
+                  </div>
+                  <div class="field-row">
+                    <div class="field">
+                      <label for="manualClassInput">Class</label>
+                      <select id="manualClassInput" class="select-input" required></select>
+                    </div>
+                    <div class="field">
+                      <label for="manualTermInput">Term (optional)</label>
+                      <select id="manualTermInput" class="select-input"></select>
+                    </div>
+                  </div>
+                  <div class="field">
+                    <label for="manualChapterInput">Chapter (optional)</label>
+                    <select id="manualChapterInput" class="select-input"></select>
+                  </div>
+                  <div class="field">
+                    <label for="manualFileInput">PDF File (.pdf)</label>
+                    <input id="manualFileInput" type="file" accept=".pdf,application/pdf">
+                  </div>
+                  <div id="manualProgressWrap" class="progress-wrap" hidden>
+                    <div class="progress-track"><div id="manualProgressBar" class="progress-fill"></div></div>
+                    <span id="manualProgressText" class="muted-text">0%</span>
+                  </div>
+                  <div class="form-actions">
+                    <button type="submit" class="btn btn-primary" id="manualSubmitBtn">Upload PDF &amp; Save Draft</button>
+                    <button type="button" class="btn btn-ghost" id="manualCancelReplaceBtn" hidden>Cancel Replace</button>
+                  </div>
+                </form>
+              </div>
+
+              <div class="sub-card">
+                <h4>Existing Manuals</h4>
+                <div id="manualsList" class="stack-list"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 7. PUBLISH VIEW -->
+        <section id="view-publish" class="view-pane">
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h3>Publishing &amp; Git/Vercel Deployment</h3>
+                <p class="muted-text">Publish changes to <code>data/content.json</code>, push to GitHub, track Vercel deployment, and verify the live student website.</p>
+              </div>
+              <div class="head-controls">
+                <button type="button" class="btn btn-ghost" id="deployConfigBtn">⚙ Deployment Settings</button>
+                <a href="/" target="_blank" rel="noopener" class="btn btn-ghost">Local Preview ↗</a>
+              </div>
+            </div>
+
+            <div id="publishSummaryGrid" class="stats-grid"></div>
+
+            <div class="split-grid" style="margin-top:16px">
+              <div class="sub-card">
+                <h4>Pending Draft Items &amp; Sync</h4>
+                <div id="pendingItemsList" class="stack-list"></div>
+              </div>
+
+              <div class="sub-card">
+                <h4>Publish &amp; Deploy Workflow</h4>
+                <div id="mediaAlertsBox"></div>
+                <div id="deployTargetInfo" class="muted-text" style="margin-bottom:12px"></div>
+                <div class="field">
+                  <label for="publishCommitMsg">Publish Summary / Commit Message</label>
+                  <input id="publishCommitMsg" type="text" placeholder="e.g. Updated Class 8 & 9 chapters and manuals">
+                </div>
+                <div class="form-actions vertical" style="margin-top:12px">
+                  <button type="button" class="btn btn-success" id="publishGitBtn">Publish, Commit &amp; Push to GitHub</button>
+                </div>
+
+                <div id="publishPipelineWrap" class="pipeline-wrap" hidden>
+                  <div class="pipeline-head">
+                    <strong>Deployment Pipeline Status</strong>
+                    <span id="pipelineOverallBadge" class="tag tag-info">Running</span>
+                  </div>
+                  <div id="publishStageList" class="stage-list"></div>
+                  <div id="publishLinksRow" class="pipeline-links" hidden></div>
+                </div>
+
+                <pre id="gitOutputBox" class="git-output" hidden></pre>
+              </div>
+            </div>
+
+            <div class="sub-card" style="margin-top:16px">
+              <h4>Recent Publish History</h4>
+              <div id="publishHistoryList" class="table-wrap"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 8. WEBSITE ANALYTICS VIEW -->
+        <section id="view-analytics" class="view-pane">
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h3>Website &amp; Video Engagement Analytics</h3>
+                <p class="muted-text" id="analyticsUpdatedText">Loading analytics…</p>
+              </div>
+              <div class="head-controls">
+                <button type="button" class="btn btn-primary btn-sm" id="analyticsRefreshBtn">↻ Refresh</button>
+              </div>
+            </div>
+
+            <div class="analytics-filters">
+              <div class="date-pills" id="analyticsDatePills" role="group" aria-label="Date range">
+                <button type="button" class="level-tab" data-range="today">Today</button>
+                <button type="button" class="level-tab" data-range="7d">Last 7 days</button>
+                <button type="button" class="level-tab active" data-range="30d">Last 30 days</button>
+                <button type="button" class="level-tab" data-range="all">All time</button>
+              </div>
+              <div class="head-controls">
+                <select id="anaFilterClass" class="select-input" aria-label="Filter analytics by class"></select>
+                <select id="anaFilterTerm" class="select-input" aria-label="Filter analytics by term"></select>
+                <select id="anaFilterLevel" class="select-input" aria-label="Filter videos by difficulty">
+                  <option value="all">All Difficulty Levels</option>
+                  <option value="low">Low Level</option>
+                  <option value="medium">Medium Level</option>
+                  <option value="high">High Level</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div id="analyticsBanner"></div>
+
+          <div id="analyticsBody" hidden>
+            <!-- 8 Summary KPI Cards -->
+            <div class="stats-grid analytics-kpis" id="analyticsKpiGrid"></div>
+
+            <!-- Charts & Difficulty-wise Analytics -->
+            <div class="charts-grid">
+              <div class="panel chart-panel">
+                <div class="panel-head">
+                  <h4>Daily Visits Trend</h4>
+                  <span class="muted-text">Visits · Unique Visitors</span>
+                </div>
+                <div id="chartVisitorTrend" class="chart-box"></div>
+              </div>
+
+              <div class="panel chart-panel">
+                <div class="panel-head">
+                  <h4>Difficulty-Wise Analytics</h4>
+                  <span class="muted-text">Low Level · Medium Level · High Level</span>
+                </div>
+                <div id="chartDifficulty" class="chart-box"></div>
+              </div>
+            </div>
+
+            <!-- Class-Wise Analytics -->
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h3>Class-Wise Analytics (Click a class to filter chapters &amp; videos)</h3>
+                  <p class="muted-text">Dynamically calculated from actual website tracking counters.</p>
+                </div>
+              </div>
+              <div id="analyticsClassesTable" class="table-wrap"></div>
+            </div>
+
+            <!-- Chapter-Wise Analytics -->
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h3>Chapter-Wise Analytics</h3>
+                  <p class="muted-text" id="anaChapterSectionSub">Select a Class and Term above to filter chapters.</p>
+                </div>
+                <div class="head-controls">
+                  <input type="search" id="anaChapterSearch" class="select-input" placeholder="Search chapter..." aria-label="Filter chapter analytics">
+                </div>
+              </div>
+              <div id="analyticsChaptersTable" class="table-wrap"></div>
+            </div>
+
+            <!-- Video-Wise Analytics -->
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h3>Video-Wise Analytics</h3>
+                  <p class="muted-text">Video clicks vs playback sessions, active total watch time &amp; average watch time per session.</p>
+                </div>
+                <div class="head-controls">
+                  <input type="search" id="anaVideoSearch" class="select-input" placeholder="Search video title..." aria-label="Search video analytics">
+                </div>
+              </div>
+              <div id="analyticsVideosTable" class="table-wrap"></div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Shared Modal Dialog -->
+  <dialog id="adminModal" class="admin-modal" aria-labelledby="modalTitle">
+    <div class="modal-head">
+      <h3 id="modalTitle">Modal</h3>
+      <button type="button" class="btn-icon" id="closeModalBtn" aria-label="Close">✕</button>
+    </div>
+    <div id="modalBody" class="modal-body"></div>
+  </dialog>
+
+  <div id="toastStack" class="toast-stack" aria-live="polite"></div>
+
+  <script src="admin.js"></script>
+</body>
+</html>
