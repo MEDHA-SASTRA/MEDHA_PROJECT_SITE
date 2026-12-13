@@ -134,7 +134,7 @@ async function cloudGetJson(key, blobPath) {
     const listRes = await analyticsStore.blobFetch("list", { prefix: blobPath, limit: 10 });
     const match = (listRes.blobs || []).find(b => b.pathname === blobPath);
     if (!match) return null;
-    return await analyticsStore.blobFetch("get", { url: match.downloadUrl || match.url });
+    return await analyticsStore.blobFetch("get", { url: match.downloadUrl || match.url, useCache: false });
   }
   return null;
 }
@@ -153,6 +153,7 @@ async function cloudSetJson(key, blobPath, obj) {
   if (blob.enabled) {
     const res = await analyticsStore.blobFetch("put", {
       pathname: blobPath,
+      access: "private",
       allowOverwrite: true,
       contentType: "application/json",
       body: JSON.stringify(obj, null, 2)
@@ -576,6 +577,17 @@ function cleanManualRefCount(data, relPath) {
   return data.manuals.filter(m => String(m.url || "").replace(/^[/\\]+/, "").toLowerCase() === norm).length;
 }
 
+function isManagedPrivateBlobUrl(urlStr) {
+  try {
+    const u = new URL(String(urlStr || "").trim());
+    if (!/\.blob\.vercel-storage\.com$/i.test(u.hostname)) return false;
+    const rel = u.pathname.replace(/^\/+/, "");
+    return rel.startsWith("videos/") || rel.startsWith("manuals/");
+  } catch {
+    return false;
+  }
+}
+
 function tryDeleteManagedAsset(baseRoot, relUrl) {
   if (IS_VERCEL) return;
   const cleanRel = String(relUrl || "").replace(/^[/\\]+/, "");
@@ -587,6 +599,18 @@ function tryDeleteManagedAsset(baseRoot, relUrl) {
   try {
     if (fs.existsSync(abs) && fs.statSync(abs).isFile()) fs.unlinkSync(abs);
   } catch { /* ignore cleanup errors */ }
+}
+
+async function tryDeleteManagedAssetAsync(baseRoot, relUrl) {
+  const raw = String(relUrl || "").trim();
+  if (!raw) return;
+  if (isManagedPrivateBlobUrl(raw)) {
+    try {
+      await analyticsStore.blobFetch("del", { url: raw });
+    } catch { /* ignore cleanup errors */ }
+    return;
+  }
+  tryDeleteManagedAsset(baseRoot, raw);
 }
 
 function computeStats(data) {
@@ -1365,23 +1389,100 @@ async function handleApi(req, res, parsedUrl) {
     const folder = kind === "manual" ? `manuals/Class_${cls || "general"}` : `videos/Class_${cls || "general"}`;
     const baseName = sanitizeSlug(path.basename(fileName, ext), kind);
     const targetPath = `${folder}/${baseName}_${Date.now().toString(36)}${ext}`;
+    const extMimeMap = {
+      ".pdf": "application/pdf",
+      ".mp4": "video/mp4",
+      ".webm": "video/webm",
+      ".mov": "video/quicktime",
+      ".m4v": "video/x-m4v"
+    };
+    const expectedContentType = extMimeMap[ext] || (kind === "manual" ? "application/pdf" : "video/mp4");
 
     try {
-      const { generateClientTokenFromReadWriteToken } = require("@vercel/blob/client");
-      const clientToken = await generateClientTokenFromReadWriteToken({
+      const tokenPayloadOpts = {
         token: blobCfg.token,
         pathname: targetPath,
+        addRandomSuffix: false,
+        allowOverwrite: false,
         allowedContentTypes: kind === "manual"
           ? ["application/pdf"]
           : ["video/mp4", "video/webm", "video/quicktime", "video/x-m4v"],
         maximumSizeInBytes: BLOB_UPLOAD_LIMIT
-      });
+      };
+      let clientToken;
+      try {
+        const { generateClientTokenFromReadWriteToken } = require("@vercel/blob/client");
+        clientToken = await generateClientTokenFromReadWriteToken(tokenPayloadOpts);
+      } catch (reqErr) {
+        if (reqErr && reqErr.code !== "MODULE_NOT_FOUND") throw reqErr;
+        const storeId = blobCfg.storeId || String(blobCfg.token || "").split("_")[3] || "store";
+        const validUntil = Date.now() + 30000;
+        const { token: _t, ...argsWithoutToken } = tokenPayloadOpts;
+        const encodedPayload = Buffer.from(JSON.stringify({ ...argsWithoutToken, validUntil })).toString("base64");
+        const sig = crypto.createHmac("sha256", blobCfg.token).update(encodedPayload).digest("hex");
+        clientToken = `vercel_blob_client_${storeId}_${Buffer.from(`${sig}.${encodedPayload}`).toString("base64")}`;
+      }
+      const uploadUrl = `${blobCfg.apiBase}/?${new URLSearchParams({ pathname: targetPath }).toString()}`;
       return sendJson(res, 200, {
         clientToken,
-        pathname: targetPath
+        pathname: targetPath,
+        uploadUrl,
+        apiVersion: blobCfg.apiVersion || "13",
+        storeId: blobCfg.storeId || "",
+        access: "private",
+        contentType: expectedContentType
       });
     } catch (err) {
       return sendJson(res, 500, { error: err.message || "Failed to generate Blob upload token." });
+    }
+  }
+
+  /* ---- Authenticated Private Blob Media Preview Proxy ---- */
+  if (pathname === "/api/blob/preview" && (method === "GET" || method === "HEAD")) {
+    const targetUrl = String(parsedUrl.searchParams.get("url") || "").trim();
+    if (!isManagedPrivateBlobUrl(targetUrl)) {
+      return sendJson(res, 403, { error: "Only managed video and manual Blob URLs can be previewed." });
+    }
+    try {
+      const upstream = await analyticsStore.blobFetch("get", {
+        url: targetUrl,
+        useCache: false,
+        raw: true,
+        head: method === "HEAD",
+        range: (req.headers && req.headers.range) || ""
+      });
+      if (!upstream) {
+        return sendJson(res, 404, { error: "Private media blob not found." });
+      }
+      if (upstream.headers && typeof upstream.headers.get === "function") {
+        res.statusCode = upstream.status || 200;
+        for (const h of ["content-type", "content-length", "content-range", "accept-ranges"]) {
+          const val = upstream.headers.get(h);
+          if (val) res.setHeader(h, val);
+        }
+        res.setHeader("Cache-Control", "private, no-store");
+        if (method === "HEAD" || !upstream.body) return res.end();
+        const { Readable } = require("stream");
+        return await new Promise((resolve, reject) => {
+          const stream = Readable.fromWeb(upstream.body);
+          stream.on("error", reject);
+          res.once("finish", resolve);
+          stream.pipe(res);
+        });
+      }
+      // Support Buffer/string response from mocked transports cleanly
+      const buf = Buffer.isBuffer(upstream.body || upstream)
+        ? (upstream.body || upstream)
+        : Buffer.from(typeof upstream === "string" ? upstream : JSON.stringify(upstream));
+      res.statusCode = 200;
+      res.setHeader("Content-Type", upstream.contentType || (targetUrl.toLowerCase().endsWith(".pdf") ? "application/pdf" : "video/mp4"));
+      res.setHeader("Content-Length", String(buf.length));
+      res.setHeader("Accept-Ranges", "bytes");
+      res.setHeader("Cache-Control", "private, no-store");
+      if (method === "HEAD") return res.end();
+      return res.end(buf);
+    } catch (err) {
+      return sendJson(res, 502, { error: err.message || "Failed to preview private media blob." });
     }
   }
 
@@ -1628,9 +1729,11 @@ async function handleApi(req, res, parsedUrl) {
 
     const itemStatus = status === "published" ? "published" : "draft";
     let savedVideo;
+    let oldUrl = "";
     if (replaceVideoId) {
       const existing = ch.levels[level].find(v => v.id === replaceVideoId);
       if (!existing) return sendJson(res, 404, { error: "Video to replace not found." });
+      oldUrl = existing.url || "";
       existing.title = cleanTitle;
       existing.url = cleanUrl;
       existing.storage = "blob";
@@ -1654,6 +1757,9 @@ async function handleApi(req, res, parsedUrl) {
     }
     if (!ch.added) ch.added = analyticsStore.istDateKey();
     await saveContentAsync(data);
+    if (oldUrl && oldUrl !== cleanUrl && cleanVideoRefCount(data, oldUrl) === 0) {
+      await tryDeleteManagedAssetAsync(VIDEOS_ROOT, oldUrl);
+    }
     return sendJson(res, 201, { item: savedVideo, content: data, stats: computeStats(data) });
   }
 
@@ -1709,7 +1815,7 @@ async function handleApi(req, res, parsedUrl) {
       existing.status = status;
       existing.uploadedAt = new Date().toISOString();
       savedVideo = existing;
-      if (oldUrl && oldUrl !== relUrl && cleanVideoRefCount(data, oldUrl) === 0) tryDeleteManagedAsset(VIDEOS_ROOT, oldUrl);
+      if (oldUrl && oldUrl !== relUrl && cleanVideoRefCount(data, oldUrl) === 0) await tryDeleteManagedAssetAsync(VIDEOS_ROOT, oldUrl);
     } else {
       const nextOrder = ch.levels[level].reduce((m, v) => Math.max(m, Number(v.order || 0)), 0) + 1;
       savedVideo = {
@@ -1757,7 +1863,7 @@ async function handleApi(req, res, parsedUrl) {
       existing.status = itemStatus;
       existing.uploadedAt = new Date().toISOString();
       savedVideo = existing;
-      if (oldUrl && oldUrl !== cleanUrl && cleanVideoRefCount(data, oldUrl) === 0) tryDeleteManagedAsset(VIDEOS_ROOT, oldUrl);
+      if (oldUrl && oldUrl !== cleanUrl && cleanVideoRefCount(data, oldUrl) === 0) await tryDeleteManagedAssetAsync(VIDEOS_ROOT, oldUrl);
     } else {
       const nextOrder = ch.levels[level].reduce((m, v) => Math.max(m, Number(v.order || 0)), 0) + 1;
       savedVideo = {
@@ -1847,8 +1953,8 @@ async function handleApi(req, res, parsedUrl) {
       if (removed) break;
     }
     if (!removed) return sendJson(res, 404, { error: "Video not found." });
-    if (removed.url && cleanVideoRefCount(data, removed.url) === 0) tryDeleteManagedAsset(VIDEOS_ROOT, removed.url);
     await saveContentAsync(data);
+    if (removed.url && cleanVideoRefCount(data, removed.url) === 0) await tryDeleteManagedAssetAsync(VIDEOS_ROOT, removed.url);
     return sendJson(res, 200, { ok: true, content: data, stats: computeStats(data) });
   }
 
@@ -1869,9 +1975,11 @@ async function handleApi(req, res, parsedUrl) {
     if (!data.classes.some(c => Number(c.cls) === cls)) return sendJson(res, 404, { error: "Target class not found." });
 
     let savedManual;
+    let oldUrl = "";
     if (body.replaceManualId) {
       const existing = data.manuals.find(m => m.id === body.replaceManualId);
       if (!existing) return sendJson(res, 404, { error: "Manual to replace not found." });
+      oldUrl = existing.url || "";
       existing.title = title;
       existing.url = cleanUrl;
       existing.cls = cls;
@@ -1898,6 +2006,9 @@ async function handleApi(req, res, parsedUrl) {
       data.manuals.push(savedManual);
     }
     await saveContentAsync(data);
+    if (oldUrl && oldUrl !== cleanUrl && cleanManualRefCount(data, oldUrl) === 0) {
+      await tryDeleteManagedAssetAsync(MANUALS_ROOT, oldUrl);
+    }
     return sendJson(res, 201, { item: savedManual, content: data, stats: computeStats(data) });
   }
 
@@ -1952,7 +2063,7 @@ async function handleApi(req, res, parsedUrl) {
       existing.status = status;
       existing.uploadedAt = new Date().toISOString();
       savedManual = existing;
-      if (oldUrl && oldUrl !== relUrl && cleanManualRefCount(data, oldUrl) === 0) tryDeleteManagedAsset(MANUALS_ROOT, oldUrl);
+      if (oldUrl && oldUrl !== relUrl && cleanManualRefCount(data, oldUrl) === 0) await tryDeleteManagedAssetAsync(MANUALS_ROOT, oldUrl);
     } else {
       const nextOrder = data.manuals.filter(m => Number(m.cls) === cls).reduce((m, x) => Math.max(m, Number(x.order || 0)), 0) + 1;
       savedManual = {
@@ -2004,8 +2115,8 @@ async function handleApi(req, res, parsedUrl) {
     const idx = data.manuals.findIndex(x => x.id === id);
     if (idx === -1) return sendJson(res, 404, { error: "Manual not found." });
     const removed = data.manuals.splice(idx, 1)[0];
-    if (removed.url && cleanManualRefCount(data, removed.url) === 0) tryDeleteManagedAsset(MANUALS_ROOT, removed.url);
     await saveContentAsync(data);
+    if (removed.url && cleanManualRefCount(data, removed.url) === 0) await tryDeleteManagedAssetAsync(MANUALS_ROOT, removed.url);
     return sendJson(res, 200, { ok: true, content: data, stats: computeStats(data) });
   }
 

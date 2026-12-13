@@ -128,14 +128,17 @@
       method: "POST",
       body: { kind, fileName: file.name, cls }
     });
-    const putUrl = `https://blob.vercel-storage.com/${encodeURI(tokenRes.pathname)}`;
+    const putUrl = tokenRes.uploadUrl || `https://vercel.com/api/blob/?pathname=${encodeURIComponent(tokenRes.pathname)}`;
+    const contentType = tokenRes.contentType || file.type || (kind === "manual" ? "application/pdf" : "video/mp4");
     return await new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       xhr.open("PUT", putUrl);
       xhr.setRequestHeader("Authorization", `Bearer ${tokenRes.clientToken}`);
-      xhr.setRequestHeader("x-api-version", "13");
-      xhr.setRequestHeader("x-add-random-suffix", "0");
-      xhr.setRequestHeader("Content-Type", file.type || (kind === "manual" ? "application/pdf" : "video/mp4"));
+      xhr.setRequestHeader("x-api-version", tokenRes.apiVersion || "13");
+      if (tokenRes.storeId) xhr.setRequestHeader("x-vercel-blob-store-id", tokenRes.storeId);
+      xhr.setRequestHeader("x-vercel-blob-access", tokenRes.access || "private");
+      xhr.setRequestHeader("x-content-type", contentType);
+      xhr.setRequestHeader("Content-Type", contentType);
       xhr.upload.onprogress = e => {
         if (e.lengthComputable && onProgress) {
           onProgress(Math.round((e.loaded / e.total) * 100));
@@ -2055,7 +2058,10 @@
     const url = pv.dataset.previewUrl;
     const title = pv.dataset.previewTitle || "Preview";
     const base = (appState.capabilities?.isVercel && appState.liveStudentUrl) ? appState.liveStudentUrl.replace(/\/+$/, "") : "";
-    const resolved = url.startsWith("http") ? url : base + "/" + url.replace(/^\/+/, "");
+    const isManagedBlob = /\.blob\.vercel-storage\.com\//i.test(url);
+    const resolved = isManagedBlob
+      ? `/api/blob/preview?url=${encodeURIComponent(url)}`
+      : (url.startsWith("http") ? url : base + "/" + url.replace(/^\/+/, ""));
 
     if (kind === "manual") {
       openModal(`PDF Preview: ${title}`, `

@@ -1269,7 +1269,7 @@ const cleanPath = p => {
   let s = (p.startsWith("/src/") || p.startsWith("/manuals/") || p.startsWith("/videos/")) ? p.slice(1) : p;
   if (s === "src/Videos/Class_6/Class_6_Video4.mp4") return "src/Videos/Class_6/class_6_ Video4.mp4";
   if (s === "src/Videos/Class_7_Term1/Class_7_Term1_Video2.mp4") return "src/Videos/Class_7_Term1/Class7_Term1_Video2.mp4";
-  if (/\.private\.blob\.vercel-storage\.com\//i.test(s)) {
+  if (/\.blob\.vercel-storage\.com\//i.test(s)) {
     try {
       const u = new URL(s);
       return `/api/media?path=${encodeURIComponent(u.pathname.replace(/^\/+/, ""))}`;
