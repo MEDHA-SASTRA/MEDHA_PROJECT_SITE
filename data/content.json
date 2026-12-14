@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-13T10:14:25.389Z",
-  "publishedAt": "2026-12-13T10:14:25.389Z",
+  "updatedAt": "2026-12-14T06:44:53.543Z",
+  "publishedAt": "2026-12-14T06:44:53.543Z",
   "hasUnpublishedChanges": false,
   "classes": [
     {
@@ -30,6 +30,13 @@
       "cls": 9,
       "name": "Class 9",
       "order": 4,
+      "status": "published"
+    },
+    {
+      "id": "class-10",
+      "cls": 10,
+      "name": "Class 10",
+      "order": 5,
       "status": "published"
     }
   ],
@@ -113,7 +120,18 @@
       "status": "published",
       "added": "2026-12-12",
       "levels": {
-        "low": [],
+        "low": [
+          {
+            "id": "vid-mxmwq00j-7a2ec8",
+            "title": "Numbers",
+            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class_6_video1_mxmwprer.mp4",
+            "storage": "blob",
+            "sizeBytes": 12722046,
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-14T06:44:03.859Z"
+          }
+        ],
         "medium": [],
         "high": []
       }
@@ -1375,6 +1393,13 @@
     ]
   },
   "publishLog": [
+    {
+      "id": "pub-mxmwr2cn-5ea6a8",
+      "publishedAt": "2026-12-14T06:44:53.543Z",
+      "summary": "test class 10 added",
+      "gitCommitted": true,
+      "gitPushed": true
+    },
     {
       "id": "pub-mxloso6l-9b9016",
       "publishedAt": "2026-12-13T10:14:25.389Z",
