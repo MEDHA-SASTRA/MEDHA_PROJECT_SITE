@@ -226,7 +226,7 @@
                     </div>
                   </div>
                   <div class="field" id="videoFileWrap">
-                    <label for="videoFileInput">Select Video File (.mp4, .webm, .mov, max 95 MB for GitHub)</label>
+                    <label for="videoFileInput" id="videoFileLabel">Select Video File (.mp4, .webm, .mov, .m4v)</label>
                     <input id="videoFileInput" type="file" accept=".mp4,.webm,.mov,.m4v,video/*">
                     <p id="videoSizeHint" class="field-hint"></p>
                   </div>
@@ -234,9 +234,19 @@
                     <label for="videoExternalUrlInput">External Video URL (Google Drive, YouTube, or direct MP4 URL)</label>
                     <input id="videoExternalUrlInput" type="url" placeholder="https://drive.google.com/file/d/.../view">
                   </div>
-                  <div id="videoProgressWrap" class="progress-wrap" hidden>
-                    <div class="progress-track"><div id="videoProgressBar" class="progress-fill"></div></div>
-                    <span id="videoProgressText" class="muted-text">0%</span>
+                  <div id="videoProgressWrap" class="upload-status-box" hidden>
+                    <div class="progress-wrap">
+                      <div class="progress-track"><div id="videoProgressBar" class="progress-fill"></div></div>
+                      <span id="videoProgressText" class="muted-text">0%</span>
+                    </div>
+                    <div class="upload-status-meta">
+                      <span id="videoUploadStatusText" class="muted-text">Preparing upload…</span>
+                      <span id="videoUploadBytesText" class="code-chip">0 KB / 0 KB</span>
+                    </div>
+                    <div class="upload-status-actions">
+                      <button type="button" class="btn btn-ghost btn-xs" id="videoCancelUploadBtn" hidden>Cancel Upload</button>
+                      <button type="button" class="btn btn-primary btn-xs" id="videoRetryUploadBtn" hidden>Retry Upload</button>
+                    </div>
                   </div>
                   <div class="form-actions">
                     <button type="submit" class="btn btn-primary" id="videoSubmitBtn">Upload &amp; Save Draft</button>
@@ -296,9 +306,19 @@
                     <label for="manualFileInput">PDF File (.pdf)</label>
                     <input id="manualFileInput" type="file" accept=".pdf,application/pdf">
                   </div>
-                  <div id="manualProgressWrap" class="progress-wrap" hidden>
-                    <div class="progress-track"><div id="manualProgressBar" class="progress-fill"></div></div>
-                    <span id="manualProgressText" class="muted-text">0%</span>
+                  <div id="manualProgressWrap" class="upload-status-box" hidden>
+                    <div class="progress-wrap">
+                      <div class="progress-track"><div id="manualProgressBar" class="progress-fill"></div></div>
+                      <span id="manualProgressText" class="muted-text">0%</span>
+                    </div>
+                    <div class="upload-status-meta">
+                      <span id="manualUploadStatusText" class="muted-text">Preparing upload…</span>
+                      <span id="manualUploadBytesText" class="code-chip">0 KB / 0 KB</span>
+                    </div>
+                    <div class="upload-status-actions">
+                      <button type="button" class="btn btn-ghost btn-xs" id="manualCancelUploadBtn" hidden>Cancel Upload</button>
+                      <button type="button" class="btn btn-primary btn-xs" id="manualRetryUploadBtn" hidden>Retry Upload</button>
+                    </div>
                   </div>
                   <div class="form-actions">
                     <button type="submit" class="btn btn-primary" id="manualSubmitBtn">Upload PDF &amp; Save Draft</button>

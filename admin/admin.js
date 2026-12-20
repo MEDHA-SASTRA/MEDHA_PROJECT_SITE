@@ -86,78 +86,355 @@
     const res = await fetch(url, { ...options, headers, credentials: "same-origin", cache: "no-store" });
     const data = await res.json().catch(() => ({}));
     if (res.status === 401 && url !== "/api/auth/login" && url !== "/api/auth/session") {
-      showAuthGate(false);
-      throw new Error(data.error || "Session expired. Please sign in again.");
+      const msg = (data && data.code === "session_expired") || /session/i.test(data.error || "")
+        ? "Your session has expired. Please log in again."
+        : (data.error || "Your session has expired. Please log in again.");
+      showAuthGate(false, true, msg);
+      const err = new Error(msg);
+      err.status = 401;
+      err.code = "session_expired";
+      throw err;
     }
     if (!res.ok) {
       const err = new Error(data.error || `Request failed (${res.status})`);
       err.status = res.status;
+      err.code = data && data.code ? data.code : "";
       err.data = data;
       throw err;
     }
     return data;
   }
 
-  function uploadWithProgress(url, file, headers, onProgress) {
+  function classifyMediaError(errOrStatus, rawMsg = "", kind = "video") {
+    const rawSt = (errOrStatus && typeof errOrStatus === "object") ? errOrStatus.status : errOrStatus;
+    const status = typeof rawSt === "number" ? rawSt : -1;
+    const isNet = Boolean(errOrStatus && errOrStatus.isNetworkError) || status === 0;
+    const code = (errOrStatus && (errOrStatus.code || (errOrStatus.data && errOrStatus.data.code))) || "";
+    const msg = String(rawMsg || (errOrStatus && errOrStatus.message) || "");
+    if (code === "session_expired" || status === 401) {
+      return "Your session has expired. Please log in again.";
+    }
+    if (code === "upload_cancelled") {
+      return kind === "manual" ? "PDF upload cancelled." : "Video upload cancelled.";
+    }
+    if (code === "client_token_expired" || /client_token_expired|token.*expired|delegation has expired/i.test(msg)) {
+      return "Upload authorization expired and could not be renewed. Please retry the upload.";
+    }
+    if (code === "storage_auth_failed" || /storage authentication|invalid.*token|store_not_found|store_suspended|forbidden/i.test(msg)) {
+      return "Storage authentication failed. Contact the administrator.";
+    }
+    if (status === 402 || status === 413 || /quota|file_too_large|too large|exceeds/i.test(msg)) {
+      return "Storage quota exceeded or file exceeds the supported size limit.";
+    }
+    if (isNet || /network error|interrupted|timeout|failed to fetch|unavailable/i.test(msg)) {
+      return kind === "manual"
+        ? "PDF upload interrupted due to a network issue. Click Retry Upload to try again."
+        : "Video upload interrupted due to a network issue. Click Retry Upload to try again.";
+    }
+    return msg || `Upload failed${status > 0 ? ` (${status})` : ""}`;
+  }
+
+  function isTokenExpiredResponse(status, text = "", code = "") {
+    if (code === "client_token_expired") return true;
+    if ((status === 401 || status === 403 || status === 400) && /client_token_expired|token.*expired|delegation has expired/i.test(text)) {
+      return true;
+    }
+    return false;
+  }
+
+  function isTransientUploadFailure(status, isNetworkErr = false) {
+    return isNetworkErr || status === 0 || status === 408 || status === 429 || (status >= 500 && status <= 599);
+  }
+
+  function parseXhrJsonSafe(text) {
+    try { return JSON.parse(text || "{}"); } catch { return {}; }
+  }
+
+  function uploadXhr({ method = "PUT", url, headers = {}, body = null, controller = null, onProgress = null }) {
     return new Promise((resolve, reject) => {
+      if (controller && controller.cancelled) {
+        const err = new Error("Upload cancelled.");
+        err.code = "upload_cancelled";
+        return reject(err);
+      }
       const xhr = new XMLHttpRequest();
-      xhr.open("POST", url);
-      xhr.withCredentials = true;
-      xhr.setRequestHeader("X-Requested-With", "MEDHA-Admin");
-      xhr.setRequestHeader("Content-Type", "application/octet-stream");
-      if (file && file.size !== undefined) xhr.setRequestHeader("X-Declared-Size", String(file.size));
-      Object.entries(headers || {}).forEach(([k, v]) => {
-        if (v !== undefined && v !== null) xhr.setRequestHeader(k, String(v));
+      const abortFn = () => {
+        try { xhr.abort(); } catch {}
+      };
+      if (controller) controller.addAbort(abortFn);
+
+      xhr.open(method, url);
+      Object.entries(headers).forEach(([k, v]) => {
+        if (v !== undefined && v !== null && v !== "") xhr.setRequestHeader(k, String(v));
       });
       xhr.upload.onprogress = e => {
-        if (e.lengthComputable && onProgress) {
-          onProgress(Math.round((e.loaded / e.total) * 100));
-        }
+        if (e.lengthComputable && onProgress) onProgress(e.loaded, e.total);
       };
       xhr.onload = () => {
-        let parsed = {};
-        try { parsed = JSON.parse(xhr.responseText || "{}"); } catch {}
-        if (xhr.status >= 200 && xhr.status < 300) resolve(parsed);
-        else reject(new Error(parsed.error || `Upload failed (${xhr.status})`));
+        if (controller) controller.removeAbort(abortFn);
+        const parsed = parseXhrJsonSafe(xhr.responseText);
+        const errCode = parsed && parsed.error && parsed.error.code ? parsed.error.code : "";
+        const errMsg = (parsed && parsed.error && parsed.error.message) || parsed.error || xhr.responseText || "";
+        resolve({ ok: xhr.status >= 200 && xhr.status < 300, status: xhr.status, json: parsed, code: errCode, message: String(errMsg || "") });
       };
-      xhr.onerror = () => reject(new Error("Network error during upload."));
-      xhr.send(file);
+      xhr.onerror = () => {
+        if (controller) controller.removeAbort(abortFn);
+        resolve({ ok: false, status: 0, isNetworkError: true, json: {}, code: "network_error", message: "Network error during cloud upload." });
+      };
+      xhr.onabort = () => {
+        if (controller) controller.removeAbort(abortFn);
+        const err = new Error("Upload cancelled.");
+        err.code = "upload_cancelled";
+        reject(err);
+      };
+      xhr.send(body);
     });
   }
 
-  async function uploadDirectToVercelBlob(kind, file, cls, onProgress) {
-    const tokenRes = await api("/api/blob/upload-token", {
-      method: "POST",
-      body: { kind, fileName: file.name, cls }
-    });
-    const putUrl = tokenRes.uploadUrl || `https://vercel.com/api/blob/?pathname=${encodeURIComponent(tokenRes.pathname)}`;
+  function createUploadController() {
+    const aborters = new Set();
+    return {
+      cancelled: false,
+      addAbort(fn) { aborters.add(fn); },
+      removeAbort(fn) { aborters.delete(fn); },
+      cancel() {
+        this.cancelled = true;
+        for (const fn of Array.from(aborters)) {
+          try { fn(); } catch {}
+        }
+        aborters.clear();
+      }
+    };
+  }
+
+  const sleepMs = ms => new Promise(r => setTimeout(r, ms));
+
+  async function requestFreshUploadToken(kind, file, cls, existingPathname = "") {
+    const payload = { kind, fileName: file.name, cls };
+    if (existingPathname) payload.pathname = existingPathname;
+    return await api("/api/blob/upload-token", { method: "POST", body: payload });
+  }
+
+  async function uploadDirectToVercelBlob(kind, file, cls, hooksOrProgress = null) {
+    const hooks = typeof hooksOrProgress === "function"
+      ? { onProgress: pct => hooksOrProgress(pct) }
+      : (hooksOrProgress || {});
+    const controller = hooks.controller || createUploadController();
+    const totalBytes = Number(file.size || 0);
+    const report = (loadedBytes, statusText) => {
+      const clampedLoaded = Math.min(totalBytes || loadedBytes, Math.max(0, loadedBytes));
+      const pct = totalBytes > 0 ? Math.min(100, Math.round((clampedLoaded / totalBytes) * 100)) : 0;
+      if (typeof hooks.onProgress === "function") {
+        hooks.onProgress(pct, { pct, loadedBytes: clampedLoaded, totalBytes, status: statusText });
+      }
+    };
+
+    report(0, "Requesting upload authorization…");
+    let tokenRes = await requestFreshUploadToken(kind, file, cls);
     const contentType = tokenRes.contentType || file.type || (kind === "manual" ? "application/pdf" : "video/mp4");
-    return await new Promise((resolve, reject) => {
-      const xhr = new XMLHttpRequest();
-      xhr.open("PUT", putUrl);
-      xhr.setRequestHeader("Authorization", `Bearer ${tokenRes.clientToken}`);
-      xhr.setRequestHeader("x-api-version", tokenRes.apiVersion || "13");
-      if (tokenRes.storeId) xhr.setRequestHeader("x-vercel-blob-store-id", tokenRes.storeId);
-      xhr.setRequestHeader("x-vercel-blob-access", tokenRes.access || "private");
-      xhr.setRequestHeader("x-content-type", contentType);
-      xhr.setRequestHeader("Content-Type", contentType);
-      xhr.upload.onprogress = e => {
-        if (e.lengthComputable && onProgress) {
-          onProgress(Math.round((e.loaded / e.total) * 100));
-        }
+    const mpuThreshold = Number(tokenRes.multipartThresholdBytes || (12 * 1024 * 1024));
+    const partSize = Number(tokenRes.multipartPartBytes || (8 * 1024 * 1024));
+    const maxTokenRenewals = 2;
+    const maxNetworkRetries = 2;
+    let lockedPathname = tokenRes.pathname;
+
+    const buildAuthHeaders = tok => {
+      const h = {
+        Authorization: `Bearer ${tok.clientToken}`,
+        "x-api-version": tok.apiVersion || "13",
+        "x-vercel-blob-access": tok.access || "private",
+        "x-content-type": contentType
       };
-      xhr.onload = () => {
-        let parsed = {};
-        try { parsed = JSON.parse(xhr.responseText || "{}"); } catch {}
-        if (xhr.status >= 200 && xhr.status < 300 && parsed.url) {
-          resolve({ url: parsed.url, pathname: parsed.pathname || tokenRes.pathname, sizeBytes: file.size });
-        } else {
-          reject(new Error((parsed.error && parsed.error.message) || parsed.error || `Direct Blob upload failed (${xhr.status})`));
+      if (tok.storeId) h["x-vercel-blob-store-id"] = tok.storeId;
+      return h;
+    };
+
+    const ensureValidToken = async (forceRefresh = false, statusReason = "Upload authorization expired. Renewing automatically...") => {
+      if (controller.cancelled) {
+        const err = new Error("Upload cancelled.");
+        err.code = "upload_cancelled";
+        throw err;
+      }
+      const validUntil = Number(tokenRes.validUntil || 0);
+      if (forceRefresh || (validUntil > 0 && Date.now() > validUntil - 60000)) {
+        if (forceRefresh) report(lastReportedBytes, statusReason);
+        tokenRes = await requestFreshUploadToken(kind, file, cls, lockedPathname);
+      }
+      return tokenRes;
+    };
+
+    let lastReportedBytes = 0;
+
+    async function runWithRetry(stepFn, stepLabel = "Uploading...") {
+      let tokenRenewals = 0;
+      let netRetries = 0;
+      while (true) {
+        if (controller.cancelled) {
+          const err = new Error("Upload cancelled.");
+          err.code = "upload_cancelled";
+          throw err;
         }
-      };
-      xhr.onerror = () => reject(new Error("Network error during direct cloud upload."));
-      xhr.send(file);
-    });
+        await ensureValidToken(false);
+        const res = await stepFn(tokenRes);
+        if (res.ok) return res;
+
+        if (isTokenExpiredResponse(res.status, res.message, res.code)) {
+          if (tokenRenewals >= maxTokenRenewals) {
+            const err = new Error("Upload authorization expired. Please retry the upload.");
+            err.code = "client_token_expired";
+            err.status = res.status;
+            throw err;
+          }
+          tokenRenewals += 1;
+          await ensureValidToken(true, "Upload authorization expired. Renewing automatically...");
+          continue;
+        }
+
+        if (isTransientUploadFailure(res.status, res.isNetworkError) && netRetries < maxNetworkRetries) {
+          netRetries += 1;
+          const retryMsg = kind === "manual"
+            ? `PDF upload interrupted. Retrying (${netRetries}/${maxNetworkRetries})...`
+            : `Video upload interrupted. Retrying (${netRetries}/${maxNetworkRetries})...`;
+          report(lastReportedBytes, retryMsg);
+          await sleepMs(1200 * netRetries);
+          continue;
+        }
+
+        const err = new Error(classifyMediaError({ status: res.status, code: res.code }, res.message, kind));
+        err.status = res.status;
+        err.code = res.code;
+        throw err;
+      }
+    }
+
+    // Small / medium files: direct single PUT with automatic token renewal & retry
+    if (totalBytes <= mpuThreshold || typeof file.slice !== "function") {
+      const putRes = await runWithRetry(async tok => {
+        const putUrl = tok.uploadUrl || `https://vercel.com/api/blob/?pathname=${encodeURIComponent(tok.pathname)}`;
+        report(lastReportedBytes, kind === "manual" ? "Uploading PDF directly to private storage…" : "Uploading video directly to private storage…");
+        return await uploadXhr({
+          method: "PUT",
+          url: putUrl,
+          headers: { ...buildAuthHeaders(tok), "Content-Type": contentType },
+          body: file,
+          controller,
+          onProgress: (loaded, total) => {
+            lastReportedBytes = Math.min(totalBytes || total, loaded);
+            report(lastReportedBytes, kind === "manual" ? "Uploading PDF directly to private storage…" : "Uploading video directly to private storage…");
+          }
+        });
+      });
+      if (!putRes.json || !putRes.json.url) {
+        throw new Error("Upload completed without a storage URL response.");
+      }
+      report(totalBytes, "Upload complete. Saving entry…");
+      return { url: putRes.json.url, pathname: putRes.json.pathname || lockedPathname, sizeBytes: totalBytes };
+    }
+
+    // Large videos (> 12 MB): @vercel/blob Multipart Upload (/mpu?pathname=...)
+    const mpuUrl = tokenRes.multipartUrl || `https://vercel.com/api/blob/mpu?pathname=${encodeURIComponent(lockedPathname)}`;
+    report(0, "Initializing multipart upload for large file…");
+    const createRes = await runWithRetry(async tok => {
+      return await uploadXhr({
+        method: "POST",
+        url: tok.multipartUrl || mpuUrl,
+        headers: { ...buildAuthHeaders(tok), "x-mpu-action": "create" },
+        controller
+      });
+    }, "create_mpu");
+
+    const uploadId = createRes.json && createRes.json.uploadId;
+    const key = (createRes.json && createRes.json.key) || lockedPathname;
+    if (!uploadId) {
+      throw new Error("Failed to initialize multipart cloud upload.");
+    }
+
+    const totalParts = Math.max(1, Math.ceil(totalBytes / partSize));
+    const partLoadedMap = new Array(totalParts).fill(0);
+    const completedParts = [];
+    const updateMpuBytes = partIdx => {
+      const sum = partLoadedMap.reduce((a, b) => a + b, 0);
+      lastReportedBytes = Math.min(totalBytes, sum);
+      const doneParts = completedParts.length;
+      const label = `Uploading part ${Math.min(totalParts, doneParts + 1)} of ${totalParts}…`;
+      report(lastReportedBytes, label);
+    };
+
+    let nextPartIdx = 0;
+    const concurrency = Math.min(2, totalParts);
+    async function partWorker() {
+      while (true) {
+        if (controller.cancelled) return;
+        const idx = nextPartIdx;
+        nextPartIdx += 1;
+        if (idx >= totalParts) return;
+
+        const partNumber = idx + 1;
+        const start = idx * partSize;
+        const end = Math.min(totalBytes, start + partSize);
+        const chunk = file.slice(start, end);
+
+        const partRes = await runWithRetry(async tok => {
+          partLoadedMap[idx] = 0;
+          updateMpuBytes(idx);
+          return await uploadXhr({
+            method: "POST",
+            url: tok.multipartUrl || mpuUrl,
+            headers: {
+              ...buildAuthHeaders(tok),
+              "x-mpu-action": "upload",
+              "x-mpu-key": encodeURIComponent(key),
+              "x-mpu-upload-id": uploadId,
+              "x-mpu-part-number": String(partNumber)
+            },
+            body: chunk,
+            controller,
+            onProgress: loaded => {
+              partLoadedMap[idx] = Math.min(chunk.size || loaded, loaded);
+              updateMpuBytes(idx);
+            }
+          });
+        }, `part_${partNumber}`);
+
+        partLoadedMap[idx] = chunk.size || (end - start);
+        if (!partRes.json || !partRes.json.etag) {
+          throw new Error(`Multipart part ${partNumber} did not return an ETag.`);
+        }
+        completedParts.push({ etag: partRes.json.etag, partNumber });
+        updateMpuBytes(idx);
+      }
+    }
+
+    await Promise.all(Array.from({ length: concurrency }, () => partWorker()));
+    if (controller.cancelled) {
+      const err = new Error("Upload cancelled.");
+      err.code = "upload_cancelled";
+      throw err;
+    }
+
+    completedParts.sort((a, b) => a.partNumber - b.partNumber);
+    report(totalBytes, "Finalizing multipart upload…");
+    const completeRes = await runWithRetry(async tok => {
+      return await uploadXhr({
+        method: "POST",
+        url: tok.multipartUrl || mpuUrl,
+        headers: {
+          ...buildAuthHeaders(tok),
+          "Content-Type": "application/json",
+          "x-mpu-action": "complete",
+          "x-mpu-upload-id": uploadId,
+          "x-mpu-key": encodeURIComponent(key)
+        },
+        body: JSON.stringify(completedParts),
+        controller
+      });
+    }, "complete_mpu");
+
+    if (!completeRes.json || !completeRes.json.url) {
+      throw new Error("Multipart upload finished without returning a Blob URL.");
+    }
+    report(totalBytes, "Upload complete. Saving entry…");
+    return { url: completeRes.json.url, pathname: completeRes.json.pathname || lockedPathname, sizeBytes: totalBytes };
   }
 
   function formatBytes(bytes) {
@@ -215,12 +492,18 @@
   }
 
   /* ---- Authentication ---- */
-  function showAuthGate(setupRequired) {
+  function showAuthGate(setupRequired, fromSessionExpiry = false, customMsg = "") {
     appState.setupRequired = setupRequired;
     appState.authenticated = false;
     $("#adminShell").hidden = true;
     $("#authScreen").hidden = false;
-    $("#authError").hidden = true;
+    const errEl = $("#authError");
+    if (fromSessionExpiry) {
+      errEl.textContent = customMsg || "Your session has expired. Please log in again.";
+      errEl.hidden = false;
+    } else {
+      errEl.hidden = true;
+    }
     $("#authPass").value = "";
     $("#authPassConfirm").value = "";
 
@@ -235,7 +518,9 @@
       $("#authPass").setAttribute("autocomplete", "current-password");
       $("#authSubmitBtn").textContent = "Sign In";
     } else {
-      $("#authSubtitle").textContent = "Sign in to manage syllabus, videos, manuals & publishing";
+      $("#authSubtitle").textContent = fromSessionExpiry
+        ? "Sign in again to resume your work (unsaved form details have been preserved)"
+        : "Sign in to manage syllabus, videos, manuals & publishing";
       $("#authConfirmWrap").hidden = true;
       $("#authPass").setAttribute("autocomplete", "current-password");
       $("#authSubmitBtn").textContent = "Sign In";
@@ -267,11 +552,19 @@
       const res = await api(endpoint, { method: "POST", body: { username, password } });
       appState.authenticated = true;
       appState.username = res.username;
+      if (res.capabilities) appState.capabilities = res.capabilities;
       $("#authScreen").hidden = true;
       $("#adminShell").hidden = false;
       $("#userLabel").textContent = res.username;
       await refreshAll();
-      toast(appState.setupRequired ? "Admin account created." : "Signed in successfully.", "ok");
+      if (typeof appState.pendingResumeAction === "function") {
+        const resumeFn = appState.pendingResumeAction;
+        appState.pendingResumeAction = null;
+        toast("Session restored. Resuming interrupted operation…", "ok");
+        await resumeFn();
+      } else {
+        toast(appState.setupRequired ? "Admin account created." : "Signed in successfully.", "ok");
+      }
     } catch (err) {
       errEl.textContent = err.message;
       errEl.hidden = false;
@@ -992,6 +1285,13 @@
       $("#videoFolderHint").textContent = "";
     }
 
+    const fileLabel = $("#videoFileLabel");
+    if (fileLabel) {
+      fileLabel.textContent = (appState.capabilities && appState.capabilities.isVercel)
+        ? `Select Video File (.mp4, .webm, .mov, .m4v — up to ${formatBytes(getVideoUploadMaxBytes())} via Private Cloud Storage)`
+        : "Select Video File (.mp4, .webm, .mov, .m4v — max 95 MB for GitHub)";
+    }
+
     const videos = selectedCh ? ((selectedCh.levels && selectedCh.levels[lv]) || []).slice().sort(byOrder) : [];
     if (!videos.length) {
       $("#videoItemsList").innerHTML = `<div class="empty-state">No ${esc(lvLabel)} videos added for this chapter yet.</div>`;
@@ -1001,7 +1301,7 @@
     $("#videoItemsList").innerHTML = videos.map((v, idx) => `
       <div class="item-card">
         <div class="item-card-main">
-          <strong>${idx + 1}. ${esc(v.title)} ${statusTag(v.status)} <span class="tag tag-info">${v.storage === "external" ? "External URL" : "Local Repo"}</span></strong>
+          <strong>${idx + 1}. ${esc(v.title)} ${statusTag(v.status)} <span class="tag tag-info">${v.storage === "blob" ? "Private Cloud" : v.storage === "external" ? "External URL" : "Local Repo"}</span></strong>
           <div class="item-card-meta">${esc(v.url)}${v.sizeBytes ? ` (${formatBytes(v.sizeBytes)})` : ""}</div>
         </div>
         <div class="row-actions">
@@ -1046,17 +1346,89 @@
   }
   document.querySelectorAll('input[name="videoSourceMode"]').forEach(r => r.onchange = syncVideoSourceMode);
 
+  function getVideoUploadMaxBytes() {
+    if (appState.capabilities && appState.capabilities.isVercel) {
+      return Number(appState.capabilities.blobMaxBytes || (250 * 1024 * 1024));
+    }
+    return GITHUB_SAFE_LIMIT;
+  }
+
+  function uploadWithProgress(url, file, headers, onProgress, controller = null) {
+    return new Promise((resolve, reject) => {
+      if (controller && controller.cancelled) {
+        const err = new Error("Upload cancelled.");
+        err.code = "upload_cancelled";
+        return reject(err);
+      }
+      const xhr = new XMLHttpRequest();
+      const abortFn = () => { try { xhr.abort(); } catch {} };
+      if (controller) controller.addAbort(abortFn);
+      xhr.open("POST", url);
+      xhr.withCredentials = true;
+      xhr.setRequestHeader("X-Requested-With", "MEDHA-Admin");
+      xhr.setRequestHeader("Content-Type", "application/octet-stream");
+      if (file && file.size !== undefined) xhr.setRequestHeader("X-Declared-Size", String(file.size));
+      Object.entries(headers || {}).forEach(([k, v]) => {
+        if (v !== undefined && v !== null) xhr.setRequestHeader(k, String(v));
+      });
+      xhr.upload.onprogress = e => {
+        if (e.lengthComputable && onProgress) {
+          onProgress(Math.round((e.loaded / e.total) * 100), {
+            loadedBytes: e.loaded,
+            totalBytes: e.total,
+            status: "Uploading file…"
+          });
+        }
+      };
+      xhr.onload = () => {
+        if (controller) controller.removeAbort(abortFn);
+        const parsed = parseXhrJsonSafe(xhr.responseText);
+        if (xhr.status === 401) {
+          showAuthGate(false, true, "Your session has expired. Please log in again.");
+          const err = new Error("Your session has expired. Please log in again.");
+          err.status = 401;
+          err.code = "session_expired";
+          return reject(err);
+        }
+        if (xhr.status >= 200 && xhr.status < 300) resolve(parsed);
+        else reject(new Error(parsed.error || `Upload failed (${xhr.status})`));
+      };
+      xhr.onerror = () => {
+        if (controller) controller.removeAbort(abortFn);
+        reject(new Error("Network error during upload."));
+      };
+      xhr.onabort = () => {
+        if (controller) controller.removeAbort(abortFn);
+        const err = new Error("Upload cancelled.");
+        err.code = "upload_cancelled";
+        reject(err);
+      };
+      xhr.send(file);
+    });
+  }
+
+  let activeVideoUploadController = null;
+  let videoUploadInFlight = false;
+  let activeManualUploadController = null;
+  let manualUploadInFlight = false;
+
   $("#videoFileInput").onchange = e => {
     const f = e.target.files && e.target.files[0];
     const hint = $("#videoSizeHint");
     hint.className = "field-hint";
     if (!f) { hint.textContent = ""; return; }
-    if (f.size > GITHUB_SAFE_LIMIT) {
+    const isVercelMode = Boolean(appState.capabilities && appState.capabilities.isVercel);
+    const maxBytes = getVideoUploadMaxBytes();
+    if (f.size > maxBytes) {
       hint.className = "field-hint is-danger";
-      hint.textContent = `${formatBytes(f.size)} exceeds GitHub's 100 MB limit (95 MB cap). Switch to "External Storage URL" above to link Google Drive / cloud storage instead.`;
-    } else if (f.size > GITHUB_WARN_LIMIT) {
+      hint.textContent = isVercelMode
+        ? `${formatBytes(f.size)} exceeds the ${formatBytes(maxBytes)} direct cloud limit. Use "External Storage URL" above instead.`
+        : `${formatBytes(f.size)} exceeds GitHub's 100 MB limit (95 MB cap). Switch to "External Storage URL" above to link Google Drive / cloud storage instead.`;
+    } else if (!isVercelMode && f.size > GITHUB_WARN_LIMIT) {
       hint.className = "field-hint is-warn";
       hint.textContent = `${formatBytes(f.size)} — large file (GitHub warns above 50 MB). Consider External Storage URL if repository size grows.`;
+    } else if (isVercelMode && f.size > Number(appState.capabilities.multipartThresholdBytes || 12 * 1024 * 1024)) {
+      hint.textContent = `Ready: ${f.name} (${formatBytes(f.size)}) — multipart upload enabled for reliable transfer.`;
     } else {
       hint.textContent = `Ready: ${f.name} (${formatBytes(f.size)})`;
     }
@@ -1072,12 +1444,21 @@
     $("#videoCancelReplaceBtn").hidden = true;
     $("#videoUploadForm").reset();
     $("#videoSizeHint").textContent = "";
+    $("#videoProgressWrap").hidden = true;
+    $("#videoRetryUploadBtn").hidden = true;
+    $("#videoCancelUploadBtn").hidden = true;
     syncVideoSourceMode();
   }
   $("#videoCancelReplaceBtn").onclick = resetVideoReplaceMode;
+  $("#videoCancelUploadBtn").onclick = () => {
+    if (activeVideoUploadController) activeVideoUploadController.cancel();
+  };
+  $("#videoRetryUploadBtn").onclick = () => {
+    if (!videoUploadInFlight) $("#videoUploadForm").requestSubmit ? $("#videoUploadForm").requestSubmit() : $("#videoUploadForm").onsubmit({ preventDefault() {} });
+  };
 
-  $("#videoUploadForm").onsubmit = async e => {
-    e.preventDefault();
+  async function executeVideoUploadSubmit() {
+    if (videoUploadInFlight) return;
     const chapterId = appState.filters.videoChapterId;
     if (!chapterId) return toast("Please select a valid chapter first.", "err");
 
@@ -1085,6 +1466,14 @@
     const level = appState.filters.videoLevel;
     const replaceVideoId = $("#replaceVideoId").value;
     const mode = document.querySelector('input[name="videoSourceMode"]:checked')?.value || "file";
+
+    const submitBtn = $("#videoSubmitBtn");
+    const cancelBtn = $("#videoCancelUploadBtn");
+    const retryBtn = $("#videoRetryUploadBtn");
+
+    videoUploadInFlight = true;
+    submitBtn.disabled = true;
+    retryBtn.hidden = true;
 
     try {
       if (mode === "external") {
@@ -1097,21 +1486,35 @@
       } else {
         const file = $("#videoFileInput").files && $("#videoFileInput").files[0];
         if (!file) return toast("Select a video file to upload.", "err");
-        if (file.size > GITHUB_SAFE_LIMIT) {
-          return toast("Video exceeds GitHub's 100 MB limit. Use External Storage URL.", "err");
+        const maxBytes = getVideoUploadMaxBytes();
+        if (file.size > maxBytes) {
+          return toast(`Video exceeds the ${formatBytes(maxBytes)} upload limit. Use External Storage URL.`, "err");
         }
+
+        const controller = createUploadController();
+        activeVideoUploadController = controller;
         $("#videoProgressWrap").hidden = false;
         $("#videoProgressBar").style.width = "0%";
         $("#videoProgressText").textContent = "0%";
+        $("#videoUploadStatusText").textContent = "Starting upload…";
+        $("#videoUploadBytesText").textContent = `0 KB / ${formatBytes(file.size)}`;
+        cancelBtn.hidden = false;
+
+        const onProgress = (pct, meta) => {
+          $("#videoProgressBar").style.width = `${pct}%`;
+          $("#videoProgressText").textContent = `${pct}%`;
+          $("#videoUploadStatusText").textContent = (meta && meta.status) || "Uploading video…";
+          if (meta) $("#videoUploadBytesText").textContent = `${formatBytes(meta.loadedBytes)} / ${formatBytes(meta.totalBytes || file.size)}`;
+        };
+
         if (appState.capabilities && appState.capabilities.isVercel) {
           if (!appState.capabilities.directBlobUpload) {
-            throw new Error("Configure BLOB_READ_WRITE_TOKEN in Vercel Admin Environment Variables for file uploads, or choose External Storage URL.");
+            throw new Error("Storage authentication failed. Contact the administrator.");
           }
           const chObj = (appState.content.chapters || []).find(x => x.id === chapterId);
-          const blobRes = await uploadDirectToVercelBlob("video", file, chObj ? chObj.cls : 0, pct => {
-            $("#videoProgressBar").style.width = `${pct}%`;
-            $("#videoProgressText").textContent = `${pct}%`;
-          });
+          const blobRes = await uploadDirectToVercelBlob("video", file, chObj ? chObj.cls : 0, { controller, onProgress });
+          $("#videoUploadStatusText").textContent = "Confirming storage & saving video draft…";
+          cancelBtn.hidden = true;
           await api("/api/videos/register", {
             method: "POST",
             body: { chapterId, level, title, url: blobRes.url, sizeBytes: blobRes.sizeBytes, replaceVideoId }
@@ -1123,20 +1526,40 @@
             "X-Title": encodeURIComponent(title),
             "X-File-Name": encodeURIComponent(file.name),
             "X-Replace-Video-Id": encodeURIComponent(replaceVideoId)
-          }, pct => {
-            $("#videoProgressBar").style.width = `${pct}%`;
-            $("#videoProgressText").textContent = `${pct}%`;
-          });
+          }, onProgress, controller);
         }
       }
       $("#videoProgressWrap").hidden = true;
+      cancelBtn.hidden = true;
+      retryBtn.hidden = true;
       resetVideoReplaceMode();
       await refreshAll();
       toast(replaceVideoId ? "Video replaced cleanly." : "Video saved as draft.", "ok");
     } catch (err) {
-      $("#videoProgressWrap").hidden = true;
-      toast(err.message, "err");
+      cancelBtn.hidden = true;
+      const friendly = classifyMediaError(err, err.message, "video");
+      if (err.code === "session_expired" || err.status === 401) {
+        appState.pendingResumeAction = () => executeVideoUploadSubmit();
+        $("#videoUploadStatusText").textContent = "Paused: session expired.";
+        retryBtn.hidden = false;
+      } else if (err.code === "upload_cancelled") {
+        $("#videoProgressWrap").hidden = true;
+        toast(friendly, "info");
+      } else {
+        $("#videoUploadStatusText").textContent = friendly;
+        retryBtn.hidden = false;
+        toast(friendly, "err");
+      }
+    } finally {
+      activeVideoUploadController = null;
+      videoUploadInFlight = false;
+      submitBtn.disabled = false;
     }
+  }
+
+  $("#videoUploadForm").onsubmit = async e => {
+    e.preventDefault();
+    await executeVideoUploadSubmit();
   };
 
   $("#videoItemsList").addEventListener("click", async e => {
@@ -1300,18 +1723,35 @@
     $("#manualSubmitBtn").textContent = "Upload PDF & Save Draft";
     $("#manualCancelReplaceBtn").hidden = true;
     $("#manualUploadForm").reset();
+    $("#manualProgressWrap").hidden = true;
+    $("#manualRetryUploadBtn").hidden = true;
+    $("#manualCancelUploadBtn").hidden = true;
     syncManualFormSelectors();
   }
   $("#manualCancelReplaceBtn").onclick = resetManualReplaceMode;
+  $("#manualCancelUploadBtn").onclick = () => {
+    if (activeManualUploadController) activeManualUploadController.cancel();
+  };
+  $("#manualRetryUploadBtn").onclick = () => {
+    if (!manualUploadInFlight) $("#manualUploadForm").requestSubmit ? $("#manualUploadForm").requestSubmit() : $("#manualUploadForm").onsubmit({ preventDefault() {} });
+  };
 
-  $("#manualUploadForm").onsubmit = async e => {
-    e.preventDefault();
+  async function executeManualUploadSubmit() {
+    if (manualUploadInFlight) return;
     const title = $("#manualTitleInput").value.trim();
     const cls = $("#manualClassInput").value;
     const termKey = $("#manualTermInput").value;
     const chapterId = $("#manualChapterInput").value;
     const replaceId = $("#replaceManualId").value;
     const file = $("#manualFileInput").files && $("#manualFileInput").files[0];
+
+    const submitBtn = $("#manualSubmitBtn");
+    const cancelBtn = $("#manualCancelUploadBtn");
+    const retryBtn = $("#manualRetryUploadBtn");
+
+    manualUploadInFlight = true;
+    submitBtn.disabled = true;
+    retryBtn.hidden = true;
 
     try {
       if (replaceId && !file) {
@@ -1321,17 +1761,29 @@
         });
       } else {
         if (!file) return toast("Select a PDF file to upload.", "err");
+        const controller = createUploadController();
+        activeManualUploadController = controller;
         $("#manualProgressWrap").hidden = false;
         $("#manualProgressBar").style.width = "0%";
         $("#manualProgressText").textContent = "0%";
+        $("#manualUploadStatusText").textContent = "Starting PDF upload…";
+        $("#manualUploadBytesText").textContent = `0 KB / ${formatBytes(file.size)}`;
+        cancelBtn.hidden = false;
+
+        const onProgress = (pct, meta) => {
+          $("#manualProgressBar").style.width = `${pct}%`;
+          $("#manualProgressText").textContent = `${pct}%`;
+          $("#manualUploadStatusText").textContent = (meta && meta.status) || "Uploading PDF…";
+          if (meta) $("#manualUploadBytesText").textContent = `${formatBytes(meta.loadedBytes)} / ${formatBytes(meta.totalBytes || file.size)}`;
+        };
+
         if (appState.capabilities && appState.capabilities.isVercel) {
           if (!appState.capabilities.directBlobUpload) {
-            throw new Error("Configure BLOB_READ_WRITE_TOKEN in Vercel Admin Environment Variables for direct PDF uploads.");
+            throw new Error("Storage authentication failed. Contact the administrator.");
           }
-          const blobRes = await uploadDirectToVercelBlob("manual", file, cls, pct => {
-            $("#manualProgressBar").style.width = `${pct}%`;
-            $("#manualProgressText").textContent = `${pct}%`;
-          });
+          const blobRes = await uploadDirectToVercelBlob("manual", file, cls, { controller, onProgress });
+          $("#manualUploadStatusText").textContent = "Confirming storage & saving manual draft…";
+          cancelBtn.hidden = true;
           await api("/api/manuals/register", {
             method: "POST",
             body: {
@@ -1352,20 +1804,40 @@
             "X-Chapter-Id": encodeURIComponent(chapterId),
             "X-File-Name": encodeURIComponent(file.name),
             "X-Replace-Manual-Id": encodeURIComponent(replaceId)
-          }, pct => {
-            $("#manualProgressBar").style.width = `${pct}%`;
-            $("#manualProgressText").textContent = `${pct}%`;
-          });
+          }, onProgress, controller);
         }
       }
       $("#manualProgressWrap").hidden = true;
+      cancelBtn.hidden = true;
+      retryBtn.hidden = true;
       resetManualReplaceMode();
       await refreshAll();
       toast(replaceId ? "Manual updated." : "Manual PDF saved as draft.", "ok");
     } catch (err) {
-      $("#manualProgressWrap").hidden = true;
-      toast(err.message, "err");
+      cancelBtn.hidden = true;
+      const friendly = classifyMediaError(err, err.message, "manual");
+      if (err.code === "session_expired" || err.status === 401) {
+        appState.pendingResumeAction = () => executeManualUploadSubmit();
+        $("#manualUploadStatusText").textContent = "Paused: session expired.";
+        retryBtn.hidden = false;
+      } else if (err.code === "upload_cancelled") {
+        $("#manualProgressWrap").hidden = true;
+        toast(friendly, "info");
+      } else {
+        $("#manualUploadStatusText").textContent = friendly;
+        retryBtn.hidden = false;
+        toast(friendly, "err");
+      }
+    } finally {
+      activeManualUploadController = null;
+      manualUploadInFlight = false;
+      submitBtn.disabled = false;
     }
+  }
+
+  $("#manualUploadForm").onsubmit = async e => {
+    e.preventDefault();
+    await executeManualUploadSubmit();
   };
 
   $("#manualsList").addEventListener("click", async e => {
@@ -2525,7 +2997,7 @@
         await restoreActivePublishJobIfAny();
       } else {
         appState.envMissing = Boolean(session.envMissing);
-        showAuthGate(Boolean(session.setupRequired));
+        showAuthGate(Boolean(session.setupRequired), Boolean(session.sessionExpired), session.sessionExpired ? "Your session has expired. Please log in again." : "");
       }
     } catch (err) {
       showAuthGate(false);

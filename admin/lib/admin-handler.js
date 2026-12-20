@@ -73,6 +73,10 @@ function saveEnvUpdates(updates) {
 
 const COOKIE_NAME = "medha_admin_session";
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+const SESSION_RENEW_THRESHOLD_MS = 6 * 60 * 60 * 1000;
+const BLOB_CLIENT_TOKEN_TTL_MS = 30 * 60 * 1000; // 30 minutes (ms timestamp for @vercel/blob/client)
+const MULTIPART_THRESHOLD_BYTES = 12 * 1024 * 1024;
+const MULTIPART_PART_BYTES = 8 * 1024 * 1024;
 const GITHUB_SAFE_LIMIT = 95 * 1024 * 1024;
 const GITHUB_WARN_LIMIT = 50 * 1024 * 1024;
 const BLOB_UPLOAD_LIMIT = 250 * 1024 * 1024;
@@ -158,7 +162,20 @@ async function cloudSetJson(key, blobPath, obj) {
       contentType: "application/json",
       body: JSON.stringify(obj, null, 2)
     });
-    if (!res.ok) throw new Error(`Persistent blob save failed (${res.status}): ${res.text || ""}`);
+    if (!res.ok) {
+      const text = res.text || "";
+      if (res.status === 401 || res.status === 403 || /invalid.*token|forbidden|unauthorized/i.test(text)) {
+        const err = new Error("Storage authentication failed. Contact the administrator.");
+        err.status = 503;
+        throw err;
+      }
+      if (res.status === 402 || res.status === 413 || /quota|storage limit|too large/i.test(text)) {
+        const err = new Error("Storage quota exceeded.");
+        err.status = 413;
+        throw err;
+      }
+      throw new Error(`Persistent blob save failed (${res.status}): ${text}`);
+    }
     return;
   }
   const err = new Error("Persistent storage is not configured on Vercel. Set BLOB_READ_WRITE_TOKEN or UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN.");
@@ -209,6 +226,9 @@ async function githubReadFile(relPath) {
   const res = await githubApiRequest(`/repos/${cfg.ownerRepo}/contents/${encodeURI(relPath)}?ref=${encodeURIComponent(cfg.branch)}`);
   if (res.status === 404) return null;
   if (!res.ok || !res.json) {
+    if (res.status === 401 || (res.status === 403 && /token|credentials|expired|bad/i.test((res.json && res.json.message) || ""))) {
+      throw new Error("GitHub publishing authorization has expired.");
+    }
     throw new Error((res.json && res.json.message) || `GitHub read failed (${res.status})`);
   }
   const contentText = Buffer.from(String(res.json.content || "").replace(/\n/g, ""), "base64").toString("utf8");
@@ -225,6 +245,9 @@ async function githubCommitFile(relPath, contentTextOrBuf, message) {
   if (existing.ok && existing.json && existing.json.sha) {
     existingSha = existing.json.sha;
   } else if (existing.status !== 404) {
+    if (existing.status === 401 || (existing.status === 403 && /token|credentials|expired|bad/i.test((existing.json && existing.json.message) || ""))) {
+      throw new Error("GitHub publishing authorization has expired.");
+    }
     throw new Error((existing.json && existing.json.message) || `GitHub inspect failed (${existing.status})`);
   }
 
@@ -244,6 +267,9 @@ async function githubCommitFile(relPath, contentTextOrBuf, message) {
     body: payload
   });
   if (!putRes.ok || !putRes.json || !putRes.json.commit) {
+    if (putRes.status === 401 || (putRes.status === 403 && /token|credentials|expired|bad/i.test((putRes.json && putRes.json.message) || ""))) {
+      throw new Error("GitHub publishing authorization has expired.");
+    }
     throw new Error((putRes.json && putRes.json.message) || `GitHub commit failed (${putRes.status})`);
   }
   return {
@@ -375,23 +401,31 @@ function signToken(username, secret) {
   return `${payload}.${sig}`;
 }
 
-function verifyToken(token, secret) {
-  if (!token || typeof token !== "string") return null;
+function inspectToken(token, secret) {
+  if (!token || typeof token !== "string") return { ok: false, reason: "missing" };
   const dot = token.indexOf(".");
-  if (dot <= 0) return null;
+  if (dot <= 0) return { ok: false, reason: "invalid" };
   const payload = token.slice(0, dot);
   const sig = token.slice(dot + 1);
   const expectedSig = crypto.createHmac("sha256", secret).update(payload).digest("base64url");
   const bufA = Buffer.from(sig);
   const bufB = Buffer.from(expectedSig);
-  if (bufA.length !== bufB.length || !crypto.timingSafeEqual(bufA, bufB)) return null;
+  if (bufA.length !== bufB.length || !crypto.timingSafeEqual(bufA, bufB)) {
+    return { ok: false, reason: "invalid" };
+  }
   try {
     const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
-    if (!parsed || !parsed.u || !parsed.exp || Date.now() > parsed.exp) return null;
-    return parsed.u;
+    if (!parsed || !parsed.u || !parsed.exp) return { ok: false, reason: "invalid" };
+    if (Date.now() > parsed.exp) return { ok: false, reason: "expired", username: parsed.u };
+    return { ok: true, username: parsed.u, exp: parsed.exp };
   } catch {
-    return null;
+    return { ok: false, reason: "invalid" };
   }
+}
+
+function verifyToken(token, secret) {
+  const res = inspectToken(token, secret);
+  return res.ok ? res.username : null;
 }
 
 function parseCookies(req) {
@@ -406,14 +440,31 @@ function parseCookies(req) {
   return out;
 }
 
-function getAuthenticatedUser(req) {
+function getAuthState(req) {
   const cfg = getAuthConfig();
-  if (!cfg) return null;
+  if (!cfg) return { authenticated: false, reason: "unconfigured", code: "unconfigured" };
   const cookies = parseCookies(req);
   const token = cookies[COOKIE_NAME];
-  const user = verifyToken(token, cfg.sessionSecret);
-  if (user && user === cfg.username) return user;
-  return null;
+  const inspected = inspectToken(token, cfg.sessionSecret);
+  if (inspected.ok && inspected.username === cfg.username) {
+    const remainingMs = inspected.exp - Date.now();
+    return {
+      authenticated: true,
+      username: inspected.username,
+      exp: inspected.exp,
+      needsRenewal: remainingMs < SESSION_RENEW_THRESHOLD_MS,
+      secret: cfg.sessionSecret
+    };
+  }
+  if (inspected.reason === "expired") {
+    return { authenticated: false, reason: "expired", code: "session_expired" };
+  }
+  return { authenticated: false, reason: "missing_or_invalid", code: "auth_required" };
+}
+
+function getAuthenticatedUser(req) {
+  const st = getAuthState(req);
+  return st.authenticated ? st.username : null;
 }
 
 function setSessionCookie(req, res, token) {
@@ -968,7 +1019,7 @@ async function runPublishJobLocal(job, { commitMessage, commitAndPush }) {
           dep = listRes.json.deployments.find(d => d.meta && d.meta.githubCommitSha === commitSha) || null;
           if (dep) break;
         } else if (listRes.status === 401 || listRes.status === 403) {
-          throw new Error(`Vercel API authentication failed (HTTP ${listRes.status}). Check MEDHA_VERCEL_TOKEN.`);
+          throw new Error("Deployment verification authorization has expired.");
         }
         await sleep(2500);
       }
@@ -1116,9 +1167,9 @@ async function advanceVercelPublishJob(job) {
       );
       if (!listRes.ok) {
         if (listRes.status === 401 || listRes.status === 403) {
-          setStage(job, "triggered", "error", `Vercel API authentication failed (${listRes.status}). Check MEDHA_VERCEL_TOKEN.`);
+          setStage(job, "triggered", "error", "Deployment verification authorization has expired.");
           job.overallStatus = "error";
-          job.error = `Vercel API authentication failed (${listRes.status})`;
+          job.error = "Deployment verification authorization has expired.";
           job.finished = true;
         }
         return job;
@@ -1228,7 +1279,11 @@ function getCapabilities() {
     directBlobUpload: analyticsStore.getBlobConfig().enabled,
     githubApiPublishing: getGithubApiConfig().enabled,
     storage: analyticsStore.getStorageStatus(),
-    maxDirectBodyBytes: IS_VERCEL ? 4 * 1024 * 1024 : GITHUB_SAFE_LIMIT
+    maxDirectBodyBytes: IS_VERCEL ? 4 * 1024 * 1024 : GITHUB_SAFE_LIMIT,
+    blobMaxBytes: BLOB_UPLOAD_LIMIT,
+    multipartThresholdBytes: MULTIPART_THRESHOLD_BYTES,
+    multipartPartBytes: MULTIPART_PART_BYTES,
+    sessionTtlMs: SESSION_TTL_MS
   };
 }
 
@@ -1295,15 +1350,21 @@ async function handleApi(req, res, parsedUrl) {
         setupRequired: !IS_VERCEL,
         envMissing: IS_VERCEL,
         username: null,
+        sessionExpired: false,
         capabilities: getCapabilities()
       });
     }
-    const user = getAuthenticatedUser(req);
+    const authState = getAuthState(req);
+    if (authState.authenticated && authState.needsRenewal) {
+      setSessionCookie(req, res, signToken(authState.username, authState.secret));
+    }
     return sendJson(res, 200, {
-      authenticated: Boolean(user),
+      authenticated: authState.authenticated,
       setupRequired: false,
       envMissing: false,
-      username: user || null,
+      username: authState.authenticated ? authState.username : null,
+      sessionExpired: authState.reason === "expired",
+      sessionExpiresAt: authState.authenticated ? new Date(authState.exp).toISOString() : null,
       capabilities: getCapabilities()
     });
   }
@@ -1366,9 +1427,30 @@ async function handleApi(req, res, parsedUrl) {
   }
 
   // Require authentication for all remaining /api endpoints
-  const authUser = getAuthenticatedUser(req);
-  if (!authUser) {
-    return sendJson(res, 401, { error: "Authentication required." });
+  const authState = getAuthState(req);
+  if (!authState.authenticated) {
+    if (authState.code === "session_expired") {
+      return sendJson(res, 401, {
+        error: "Your session has expired. Please log in again.",
+        code: "session_expired"
+      });
+    }
+    return sendJson(res, 401, { error: "Authentication required.", code: "auth_required" });
+  }
+  const authUser = authState.username;
+
+  // Sliding session renewal so active work does not drop mid-upload
+  if (authState.needsRenewal || pathname === "/api/auth/refresh") {
+    const freshToken = signToken(authUser, authState.secret);
+    setSessionCookie(req, res, freshToken);
+    if (pathname === "/api/auth/refresh" && method === "POST") {
+      return sendJson(res, 200, {
+        authenticated: true,
+        username: authUser,
+        sessionExpiresAt: new Date(Date.now() + SESSION_TTL_MS).toISOString(),
+        capabilities: getCapabilities()
+      });
+    }
   }
 
   if (pathname === "/api/auth/change-password" && method === "POST") {
@@ -1403,11 +1485,11 @@ async function handleApi(req, res, parsedUrl) {
     });
   }
 
-  /* ---- Direct-to-Storage Upload Token (Vercel Blob for Large Video/PDF Bypass) ---- */
+  /* ---- Direct-to-Storage Upload Token (Official @vercel/blob/client Scoped Tokens) ---- */
   if (pathname === "/api/blob/upload-token" && method === "POST") {
     const blobCfg = analyticsStore.getBlobConfig();
     if (!blobCfg.enabled) {
-      return sendJson(res, 400, { error: "BLOB_READ_WRITE_TOKEN is not configured for direct file uploads." });
+      return sendJson(res, 503, { error: "Storage authentication failed. Contact the administrator.", code: "storage_auth_failed" });
     }
     const body = await readJsonBody(req);
     const kind = body.kind === "manual" ? "manual" : "video";
@@ -1419,8 +1501,21 @@ async function handleApi(req, res, parsedUrl) {
     }
     const cls = Number(body.cls || 0);
     const folder = kind === "manual" ? `manuals/Class_${cls || "general"}` : `videos/Class_${cls || "general"}`;
-    const baseName = sanitizeSlug(path.basename(fileName, ext), kind);
-    const targetPath = `${folder}/${baseName}_${Date.now().toString(36)}${ext}`;
+    let targetPath;
+    if (body.pathname) {
+      // Allow token renewal for an in-progress multipart upload using the exact validated media path
+      const requested = String(body.pathname).replace(/^\/+/, "").trim();
+      const expectedPrefix = kind === "manual" ? "manuals/" : "videos/";
+      const safePathRe = /^(videos|manuals)\/Class_(?:[1-9]|1[0-2]|general)\/[a-z0-9_-]+\.(mp4|webm|mov|m4v|pdf)$/i;
+      if (!requested.startsWith(expectedPrefix) || !safePathRe.test(requested) || path.extname(requested).toLowerCase() !== ext) {
+        return sendJson(res, 400, { error: "Invalid upload pathname for token renewal." });
+      }
+      targetPath = requested;
+    } else {
+      const baseName = sanitizeSlug(path.basename(fileName, ext), kind);
+      targetPath = `${folder}/${baseName}_${Date.now().toString(36)}${ext}`;
+    }
+
     const extMimeMap = {
       ".pdf": "application/pdf",
       ".mp4": "video/mp4",
@@ -1429,43 +1524,43 @@ async function handleApi(req, res, parsedUrl) {
       ".m4v": "video/x-m4v"
     };
     const expectedContentType = extMimeMap[ext] || (kind === "manual" ? "application/pdf" : "video/mp4");
+    const validUntil = Date.now() + BLOB_CLIENT_TOKEN_TTL_MS;
 
     try {
-      const tokenPayloadOpts = {
+      const { generateClientTokenFromReadWriteToken } = require("@vercel/blob/client");
+      const clientToken = await generateClientTokenFromReadWriteToken({
         token: blobCfg.token,
         pathname: targetPath,
+        validUntil,
         addRandomSuffix: false,
         allowOverwrite: false,
         allowedContentTypes: kind === "manual"
           ? ["application/pdf"]
           : ["video/mp4", "video/webm", "video/quicktime", "video/x-m4v"],
         maximumSizeInBytes: BLOB_UPLOAD_LIMIT
-      };
-      let clientToken;
-      try {
-        const { generateClientTokenFromReadWriteToken } = require("@vercel/blob/client");
-        clientToken = await generateClientTokenFromReadWriteToken(tokenPayloadOpts);
-      } catch (reqErr) {
-        if (reqErr && reqErr.code !== "MODULE_NOT_FOUND") throw reqErr;
-        const storeId = blobCfg.storeId || String(blobCfg.token || "").split("_")[3] || "store";
-        const validUntil = Date.now() + 30000;
-        const { token: _t, ...argsWithoutToken } = tokenPayloadOpts;
-        const encodedPayload = Buffer.from(JSON.stringify({ ...argsWithoutToken, validUntil })).toString("base64");
-        const sig = crypto.createHmac("sha256", blobCfg.token).update(encodedPayload).digest("hex");
-        clientToken = `vercel_blob_client_${storeId}_${Buffer.from(`${sig}.${encodedPayload}`).toString("base64")}`;
-      }
-      const uploadUrl = `${blobCfg.apiBase}/?${new URLSearchParams({ pathname: targetPath }).toString()}`;
+      });
+      const qs = new URLSearchParams({ pathname: targetPath }).toString();
       return sendJson(res, 200, {
         clientToken,
         pathname: targetPath,
-        uploadUrl,
+        uploadUrl: `${blobCfg.apiBase}/?${qs}`,
+        multipartUrl: `${blobCfg.apiBase}/mpu?${qs}`,
         apiVersion: blobCfg.apiVersion || "13",
         storeId: blobCfg.storeId || "",
         access: "private",
-        contentType: expectedContentType
+        contentType: expectedContentType,
+        validUntil,
+        expiresInMs: BLOB_CLIENT_TOKEN_TTL_MS,
+        maxBytes: BLOB_UPLOAD_LIMIT,
+        multipartThresholdBytes: MULTIPART_THRESHOLD_BYTES,
+        multipartPartBytes: MULTIPART_PART_BYTES
       });
     } catch (err) {
-      return sendJson(res, 500, { error: err.message || "Failed to generate Blob upload token." });
+      const msg = (err && err.message) || "";
+      if (/invalid.*token|token/i.test(msg)) {
+        return sendJson(res, 500, { error: "Storage authentication failed. Contact the administrator.", code: "storage_auth_failed" });
+      }
+      return sendJson(res, 500, { error: msg || "Failed to generate Blob upload token." });
     }
   }
 
@@ -1774,6 +1869,10 @@ async function handleApi(req, res, parsedUrl) {
       existing.uploadedAt = new Date().toISOString();
       savedVideo = existing;
     } else {
+      const dup = ch.levels[level].find(v => String(v.url || "").trim().toLowerCase() === cleanUrl.toLowerCase());
+      if (dup) {
+        return sendJson(res, 200, { item: dup, duplicatePrevented: true, content: data, stats: computeStats(data) });
+      }
       const nextOrder = ch.levels[level].reduce((m, v) => Math.max(m, Number(v.order || 0)), 0) + 1;
       savedVideo = {
         id: slugId("vid"),
@@ -1849,6 +1948,10 @@ async function handleApi(req, res, parsedUrl) {
       savedVideo = existing;
       if (oldUrl && oldUrl !== relUrl && cleanVideoRefCount(data, oldUrl) === 0) await tryDeleteManagedAssetAsync(VIDEOS_ROOT, oldUrl);
     } else {
+      const dup = ch.levels[level].find(v => String(v.url || "").trim().toLowerCase() === cleanUrl.toLowerCase());
+      if (dup) {
+        return sendJson(res, 200, { item: dup, duplicatePrevented: true, content: data, stats: computeStats(data) });
+      }
       const nextOrder = ch.levels[level].reduce((m, v) => Math.max(m, Number(v.order || 0)), 0) + 1;
       savedVideo = {
         id: slugId("vid"),
@@ -1897,6 +2000,10 @@ async function handleApi(req, res, parsedUrl) {
       savedVideo = existing;
       if (oldUrl && oldUrl !== cleanUrl && cleanVideoRefCount(data, oldUrl) === 0) await tryDeleteManagedAssetAsync(VIDEOS_ROOT, oldUrl);
     } else {
+      const dup = ch.levels[level].find(v => String(v.url || "").trim().toLowerCase() === cleanUrl.toLowerCase());
+      if (dup) {
+        return sendJson(res, 200, { item: dup, duplicatePrevented: true, content: data, stats: computeStats(data) });
+      }
       const nextOrder = ch.levels[level].reduce((m, v) => Math.max(m, Number(v.order || 0)), 0) + 1;
       savedVideo = {
         id: slugId("vid"),
@@ -2022,6 +2129,14 @@ async function handleApi(req, res, parsedUrl) {
       existing.uploadedAt = new Date().toISOString();
       savedManual = existing;
     } else {
+      const dup = data.manuals.find(m =>
+        Number(m.cls) === cls &&
+        String(m.chapterId || "") === String(chapterId || "") &&
+        String(m.url || "").trim().toLowerCase() === cleanUrl.toLowerCase()
+      );
+      if (dup) {
+        return sendJson(res, 200, { item: dup, duplicatePrevented: true, content: data, stats: computeStats(data) });
+      }
       const nextOrder = data.manuals.filter(m => Number(m.cls) === cls).reduce((m, x) => Math.max(m, Number(x.order || 0)), 0) + 1;
       savedManual = {
         id: slugId("man"),
@@ -2097,6 +2212,14 @@ async function handleApi(req, res, parsedUrl) {
       savedManual = existing;
       if (oldUrl && oldUrl !== relUrl && cleanManualRefCount(data, oldUrl) === 0) await tryDeleteManagedAssetAsync(MANUALS_ROOT, oldUrl);
     } else {
+      const dup = data.manuals.find(m =>
+        Number(m.cls) === cls &&
+        String(m.chapterId || "") === String(chapterId || "") &&
+        String(m.url || "").trim().toLowerCase() === cleanUrl.toLowerCase()
+      );
+      if (dup) {
+        return sendJson(res, 200, { item: dup, duplicatePrevented: true, content: data, stats: computeStats(data) });
+      }
       const nextOrder = data.manuals.filter(m => Number(m.cls) === cls).reduce((m, x) => Math.max(m, Number(x.order || 0)), 0) + 1;
       savedManual = {
         id: slugId("man"),
