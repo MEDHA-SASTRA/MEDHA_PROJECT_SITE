@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-20T11:40:32.850Z",
-  "publishedAt": "2026-12-20T11:40:32.850Z",
+  "updatedAt": "2026-12-20T12:24:05.234Z",
+  "publishedAt": "2026-12-20T12:24:05.234Z",
   "hasUnpublishedChanges": false,
   "classes": [
     {
@@ -227,8 +227,30 @@
             "uploadedAt": "2026-12-20T11:37:28.553Z"
           }
         ],
-        "medium": [],
-        "high": []
+        "medium": [
+          {
+            "id": "vid-mxvs6jzp-c9ceea",
+            "title": "Complementary and Supplementary Angles",
+            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class6_t1_geometry_l2_english_withvoice_mxvs5ete.mp4",
+            "storage": "blob",
+            "sizeBytes": 14077221,
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-20T11:46:53.749Z"
+          }
+        ],
+        "high": [
+          {
+            "id": "vid-mxvs8mcp-8ab327",
+            "title": "Lines, Points of Concurrency and Points of Intersection",
+            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class6_t1_geometry_l3_english_withvoice_mxvs7s1r.mp4",
+            "storage": "blob",
+            "sizeBytes": 8104681,
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-20T11:48:30.121Z"
+          }
+        ]
       }
     },
     {
@@ -260,11 +282,44 @@
       "desc": "",
       "order": 6,
       "status": "published",
-      "added": "",
+      "added": "2026-12-20",
       "levels": {
-        "low": [],
-        "medium": [],
-        "high": []
+        "low": [
+          {
+            "id": "vid-mxvscz6e-3fc1dd",
+            "title": "Counting The Ways",
+            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class6_t1_information_processing_l1_english_withvoice_mxvsbame.mp4",
+            "storage": "blob",
+            "sizeBytes": 22699199,
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-20T11:51:53.366Z"
+          }
+        ],
+        "medium": [
+          {
+            "id": "vid-mxvsgc8o-92ceb6",
+            "title": "Patterns and Puzzles: Magic Triangle and Sudoku",
+            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class6_t1_information_processing_l2_english_withvoice_mxvsentr.mp4",
+            "storage": "blob",
+            "sizeBytes": 21005539,
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-20T11:54:30.264Z"
+          }
+        ],
+        "high": [
+          {
+            "id": "vid-mxvsjinb-bf14ae",
+            "title": "Number Puzzles",
+            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class6_t1_information_processing_l3_english_withvoice_mxvsir62.mp4",
+            "storage": "blob",
+            "sizeBytes": 10160095,
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-20T11:56:58.535Z"
+          }
+        ]
       }
     },
     {
@@ -314,11 +369,44 @@
       "desc": "",
       "order": 3,
       "status": "published",
-      "added": "",
+      "added": "2026-12-20",
       "levels": {
-        "low": [],
-        "medium": [],
-        "high": []
+        "low": [
+          {
+            "id": "vid-mxvt16yd-e1e34a",
+            "title": "Profit, Loss and Discount",
+            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class6_maths_profit_loss_discount_english_silent_l1_withvoice_mxvsu9ix.mp4",
+            "storage": "blob",
+            "sizeBytes": 32243802,
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-20T12:10:43.190Z"
+          }
+        ],
+        "medium": [
+          {
+            "id": "vid-mxvt4wx3-93e5b7",
+            "title": "Profit and Loss",
+            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/english_profit_and_loss_silent_l2_withvoice_mxvt2olw.mp4",
+            "storage": "blob",
+            "sizeBytes": 9796635,
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-20T12:13:36.807Z"
+          }
+        ],
+        "high": [
+          {
+            "id": "vid-mxvta7tx-7c8721",
+            "title": "Profit and Loss",
+            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class6_profitloss_english_silent_l3_withvoice_mxvt7ip3.mp4",
+            "storage": "blob",
+            "sizeBytes": 8391302,
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-20T12:17:44.229Z"
+          }
+        ]
       }
     },
     {
@@ -1397,6 +1485,13 @@
     ]
   },
   "publishLog": [
+    {
+      "id": "pub-mxvtidte-8774c7",
+      "publishedAt": "2026-12-20T12:24:05.234Z",
+      "summary": "class 6 videos added part 1",
+      "gitCommitted": true,
+      "gitPushed": true
+    },
     {
       "id": "pub-mxvrye36-d18e3a",
       "publishedAt": "2026-12-20T11:40:32.850Z",
