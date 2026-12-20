@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-20T14:57:59.911Z",
-  "publishedAt": "2026-12-20T14:57:59.911Z",
+  "updatedAt": "2026-12-20T15:29:31.699Z",
+  "publishedAt": "2026-12-20T15:29:31.699Z",
   "hasUnpublishedChanges": false,
   "classes": [
     {
@@ -431,7 +431,7 @@
       "desc": "",
       "order": 1,
       "status": "published",
-      "added": "",
+      "added": "2026-12-20",
       "levels": {
         "low": [],
         "medium": [],
@@ -636,8 +636,70 @@
             "uploadedAt": "2026-12-20T13:01:04.387Z"
           }
         ],
-        "medium": [],
-        "high": []
+        "medium": [
+          {
+            "id": "vid-mxvzjpk3-38176c",
+            "title": "Check whether expressions are equal using tree diagrams",
+            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/voiced_class6_t2_informationprocessing_l2_q1_v1_english_voicesyn_mxvzic8s.mp4",
+            "storage": "blob",
+            "sizeBytes": 15980054,
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-20T15:13:04.803Z"
+          },
+          {
+            "id": "vid-mxvzmh4f-e2a3ec",
+            "title": "Missing Numbers using Trees",
+            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/voiced_class6_t2_informationprocessing_l2_q2_v2_english_voicesyn_mxvzke9d.mp4",
+            "storage": "blob",
+            "sizeBytes": 11050972,
+            "order": 2,
+            "status": "published",
+            "uploadedAt": "2026-12-20T15:15:13.840Z"
+          },
+          {
+            "id": "vid-mxvzqh2c-dcfe85",
+            "title": "Write the missing operations in the trees",
+            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/voiced_class6_t2_informationprocessing_l2_q3_v3_english_voicesyn_mxvzot7x.mp4",
+            "storage": "blob",
+            "sizeBytes": 6806122,
+            "order": 3,
+            "status": "published",
+            "uploadedAt": "2026-12-20T15:18:20.388Z"
+          }
+        ],
+        "high": [
+          {
+            "id": "vid-mxvzv8yu-2f1a34",
+            "title": "Tree Diagram: Bank Deposit and Withdrawal",
+            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class6_t2_informationprocessing_l3_q1_v1_english_voicesync_mxvzslav.mp4",
+            "storage": "blob",
+            "sizeBytes": 9248566,
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-20T15:22:03.174Z"
+          },
+          {
+            "id": "vid-mxvzyn13-e6fc42",
+            "title": "Gain and Loss With Integers",
+            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class6_t2_informationprocessing_l3_q2_v2_english_voicesync_mxvzwz2p.mp4",
+            "storage": "blob",
+            "sizeBytes": 6707148,
+            "order": 2,
+            "status": "published",
+            "uploadedAt": "2026-12-20T15:24:41.367Z"
+          },
+          {
+            "id": "vid-mxw04cul-853e8d",
+            "title": "Brackets and Tree Diagram",
+            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class6_t2_informationprocessing_l3_q3_v3_english_voicesync_mxw011au.mp4",
+            "storage": "blob",
+            "sizeBytes": 9125840,
+            "order": 3,
+            "status": "published",
+            "uploadedAt": "2026-12-20T15:29:08.109Z"
+          }
+        ]
       }
     },
     {
@@ -1779,6 +1841,13 @@
     ]
   },
   "publishLog": [
+    {
+      "id": "pub-mxw04v1v-9c6c14",
+      "publishedAt": "2026-12-20T15:29:31.699Z",
+      "summary": "class 6 videos added part 4",
+      "gitCommitted": true,
+      "gitPushed": true
+    },
     {
       "id": "pub-mxvz0bc7-e38c57",
       "publishedAt": "2026-12-20T14:57:59.911Z",
