@@ -219,6 +219,13 @@
                     <input id="videoTitleInput" type="text" required placeholder="e.g. Introduction to Sets">
                   </div>
                   <div class="field">
+                    <label for="videoLangInput">Video Language</label>
+                    <select id="videoLangInput" class="select-input">
+                      <option value="en" selected>English</option>
+                      <option value="ta">தமிழ் (Tamil)</option>
+                    </select>
+                  </div>
+                  <div class="field">
                     <label>Source Type</label>
                     <div class="radio-row">
                       <label class="radio-opt"><input type="radio" name="videoSourceMode" value="file" checked> Local Upload (<code>src/Videos/...</code>)</label>
@@ -259,6 +266,11 @@
                 <div class="sub-card-head">
                   <h4 id="videoListHeading">Videos in Selected Level</h4>
                   <span id="videoFolderHint" class="code-chip"></span>
+                </div>
+                <div class="lang-filter-tabs" id="videoLangFilterTabs" role="tablist" aria-label="Filter videos by language">
+                  <button type="button" class="lang-filter-tab active" data-vid-lang="all">All (0)</button>
+                  <button type="button" class="lang-filter-tab" data-vid-lang="en">English (0)</button>
+                  <button type="button" class="lang-filter-tab" data-vid-lang="ta">தமிழ் (0)</button>
                 </div>
                 <div id="videoItemsList" class="stack-list"></div>
               </div>
@@ -419,6 +431,11 @@
                   <option value="medium">Medium Level</option>
                   <option value="high">High Level</option>
                 </select>
+                <select id="anaFilterLanguage" class="select-input" aria-label="Filter analytics by language">
+                  <option value="all">All Languages</option>
+                  <option value="en">English</option>
+                  <option value="ta">Tamil (தமிழ்)</option>
+                </select>
               </div>
             </div>
           </div>
@@ -467,6 +484,14 @@
                   <span class="muted-text">Low Level · Medium Level · High Level</span>
                 </div>
                 <div id="chartDifficulty" class="chart-box"></div>
+              </div>
+
+              <div class="panel chart-panel chart-wide">
+                <div class="panel-head">
+                  <h4>Language-Wise Analytics</h4>
+                  <span class="muted-text">English · தமிழ் (Tamil)</span>
+                </div>
+                <div id="chartLanguage" class="chart-box"></div>
               </div>
             </div>
 

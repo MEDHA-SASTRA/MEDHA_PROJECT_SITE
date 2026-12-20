@@ -610,6 +610,18 @@ function isUrlSafe(u) {
   return true;
 }
 
+const ALLOWED_VIDEO_LANGUAGES = new Set(["en", "ta"]);
+function parseVideoLanguageStrict(val, defaultVal = "en") {
+  if (val === undefined || val === null || String(val).trim() === "") {
+    return { ok: true, value: defaultVal };
+  }
+  const norm = String(val).trim().toLowerCase();
+  if (!ALLOWED_VIDEO_LANGUAGES.has(norm)) {
+    return { ok: false, error: "Invalid video language. Allowed values: en (English), ta (Tamil)." };
+  }
+  return { ok: true, value: norm };
+}
+
 function cleanVideoRefCount(data, relPath) {
   const norm = relPath.replace(/^[/\\]+/, "").toLowerCase();
   let count = 0;
@@ -666,17 +678,24 @@ async function tryDeleteManagedAssetAsync(baseRoot, relUrl) {
 
 function computeStats(data) {
   let totalVideos = 0;
+  let englishVideos = 0;
+  let tamilVideos = 0;
   const recentUploads = [];
   data.chapters.forEach(ch => {
     ["low", "medium", "high"].forEach(lv => {
       const arr = (ch.levels && ch.levels[lv]) || [];
       totalVideos += arr.length;
       arr.forEach(v => {
+        const lang = v.language === "ta" ? "ta" : "en";
+        if (lang === "ta") tamilVideos += 1;
+        else englishVideos += 1;
+        const langLabel = lang === "ta" ? "தமிழ்" : "English";
         recentUploads.push({
           kind: "video",
           id: v.id,
           title: v.title,
-          meta: `Class ${ch.cls} · Ch ${ch.no}: ${ch.title} · ${lv.toUpperCase()}`,
+          language: lang,
+          meta: `Class ${ch.cls} · Ch ${ch.no}: ${ch.title} · ${lv.toUpperCase()} · ${langLabel}`,
           status: v.status || "published",
           uploadedAt: v.uploadedAt || data.updatedAt || "",
           storage: v.storage || "local",
@@ -703,6 +722,8 @@ function computeStats(data) {
     totalTerms: data.terms.length,
     totalChapters: data.chapters.length,
     totalVideos,
+    englishVideos,
+    tamilVideos,
     totalManuals: data.manuals.length,
     pendingCount: collectDraftItems(data).length,
     recentUploads: recentUploads.slice(0, 12)
@@ -1842,8 +1863,10 @@ async function handleApi(req, res, parsedUrl) {
   /* ---- Video Management ---- */
   if (pathname === "/api/videos/register" && method === "POST") {
     const body = await readJsonBody(req);
-    const { chapterId, level = "low", title, url, sizeBytes = 0, replaceVideoId, status } = body;
+    const { chapterId, level = "low", title, url, sizeBytes = 0, replaceVideoId, status, language } = body;
     if (!["low", "medium", "high"].includes(level)) return sendJson(res, 400, { error: "Invalid difficulty level." });
+    const langRes = parseVideoLanguageStrict(language, "en");
+    if (!langRes.ok) return sendJson(res, 400, { error: langRes.error });
     const cleanUrl = String(url || "").trim();
     if (!cleanUrl || !isUrlSafe(cleanUrl)) return sendJson(res, 400, { error: "Valid uploaded video URL required." });
     const cleanTitle = String(title || "").trim() || "Video";
@@ -1862,6 +1885,7 @@ async function handleApi(req, res, parsedUrl) {
       if (!existing) return sendJson(res, 404, { error: "Video to replace not found." });
       oldUrl = existing.url || "";
       existing.title = cleanTitle;
+      existing.language = language !== undefined ? langRes.value : (existing.language === "ta" ? "ta" : "en");
       existing.url = cleanUrl;
       existing.storage = "blob";
       existing.sizeBytes = Number(sizeBytes) || 0;
@@ -1877,6 +1901,7 @@ async function handleApi(req, res, parsedUrl) {
       savedVideo = {
         id: slugId("vid"),
         title: cleanTitle,
+        language: langRes.value,
         url: cleanUrl,
         storage: "blob",
         sizeBytes: Number(sizeBytes) || 0,
@@ -1900,6 +1925,9 @@ async function handleApi(req, res, parsedUrl) {
     }
     const chapterId = decodeURIComponent(req.headers["x-chapter-id"] || "");
     const level = String(req.headers["x-level"] || "low").toLowerCase();
+    const langHeader = req.headers["x-video-language"];
+    const langRes = parseVideoLanguageStrict(langHeader, "en");
+    if (!langRes.ok) return sendJson(res, 400, { error: langRes.error });
     const rawFileName = decodeURIComponent(req.headers["x-file-name"] || "video.mp4");
     const title = decodeURIComponent(req.headers["x-title"] || "").trim() || path.basename(rawFileName, path.extname(rawFileName)).replace(/[_-]+/g, " ");
     const replaceVideoId = decodeURIComponent(req.headers["x-replace-video-id"] || "");
@@ -1940,6 +1968,7 @@ async function handleApi(req, res, parsedUrl) {
       if (!existing) return sendJson(res, 404, { error: "Video to replace not found in this level." });
       const oldUrl = existing.url;
       existing.title = title;
+      existing.language = langHeader !== undefined ? langRes.value : (existing.language === "ta" ? "ta" : "en");
       existing.url = relUrl;
       existing.storage = "local";
       existing.sizeBytes = uploadRes.sizeBytes;
@@ -1948,7 +1977,7 @@ async function handleApi(req, res, parsedUrl) {
       savedVideo = existing;
       if (oldUrl && oldUrl !== relUrl && cleanVideoRefCount(data, oldUrl) === 0) await tryDeleteManagedAssetAsync(VIDEOS_ROOT, oldUrl);
     } else {
-      const dup = ch.levels[level].find(v => String(v.url || "").trim().toLowerCase() === cleanUrl.toLowerCase());
+      const dup = ch.levels[level].find(v => String(v.url || "").trim().toLowerCase() === relUrl.toLowerCase());
       if (dup) {
         return sendJson(res, 200, { item: dup, duplicatePrevented: true, content: data, stats: computeStats(data) });
       }
@@ -1956,6 +1985,7 @@ async function handleApi(req, res, parsedUrl) {
       savedVideo = {
         id: slugId("vid"),
         title,
+        language: langRes.value,
         url: relUrl,
         storage: "local",
         sizeBytes: uploadRes.sizeBytes,
@@ -1973,8 +2003,10 @@ async function handleApi(req, res, parsedUrl) {
 
   if (pathname === "/api/videos/external" && method === "POST") {
     const body = await readJsonBody(req);
-    const { chapterId, level = "low", title, url, replaceVideoId, status } = body;
+    const { chapterId, level = "low", title, url, replaceVideoId, status, language } = body;
     if (!["low", "medium", "high"].includes(level)) return sendJson(res, 400, { error: "Invalid difficulty level." });
+    const langRes = parseVideoLanguageStrict(language, "en");
+    if (!langRes.ok) return sendJson(res, 400, { error: langRes.error });
     const cleanUrl = String(url || "").trim();
     if (!cleanUrl || !isUrlSafe(cleanUrl)) return sendJson(res, 400, { error: "Please enter a valid video URL." });
     const cleanTitle = String(title || "").trim();
@@ -1993,6 +2025,7 @@ async function handleApi(req, res, parsedUrl) {
       if (!existing) return sendJson(res, 404, { error: "Video to replace not found." });
       const oldUrl = existing.url;
       existing.title = cleanTitle;
+      existing.language = language !== undefined ? langRes.value : (existing.language === "ta" ? "ta" : "en");
       existing.url = cleanUrl;
       existing.storage = /^https?:\/\//i.test(cleanUrl) ? "external" : "local";
       existing.status = itemStatus;
@@ -2008,6 +2041,7 @@ async function handleApi(req, res, parsedUrl) {
       savedVideo = {
         id: slugId("vid"),
         title: cleanTitle,
+        language: langRes.value,
         url: cleanUrl,
         storage: /^https?:\/\//i.test(cleanUrl) ? "external" : "local",
         order: nextOrder,
@@ -2069,6 +2103,11 @@ async function handleApi(req, res, parsedUrl) {
       video.storage = /^https?:\/\//i.test(video.url) ? "external" : "local";
     }
     if (body.status === "draft" || body.status === "published") video.status = body.status;
+    if (body.language !== undefined) {
+      const langRes = parseVideoLanguageStrict(body.language, "");
+      if (!langRes.ok || !langRes.value) return sendJson(res, 400, { error: langRes.error || "Invalid video language." });
+      video.language = langRes.value;
+    }
     if (body.level && ["low", "medium", "high"].includes(body.level) && body.level !== foundLv) {
       foundCh.levels[foundLv].splice(foundIdx, 1);
       if (!Array.isArray(foundCh.levels[body.level])) foundCh.levels[body.level] = [];
@@ -2605,6 +2644,7 @@ async function handleApi(req, res, parsedUrl) {
       const term = parsedUrl.searchParams.get("term") || "all";
       const chapter = parsedUrl.searchParams.get("chapter") || "all";
       const level = parsedUrl.searchParams.get("level") || "all";
+      const language = parsedUrl.searchParams.get("language") || "all";
 
       const report = await analyticsStore.buildAnalyticsReport({
         range,
@@ -2612,6 +2652,7 @@ async function handleApi(req, res, parsedUrl) {
         term,
         chapter,
         level,
+        language,
         content: await loadContentAsync()
       });
 
@@ -2622,7 +2663,7 @@ async function handleApi(req, res, parsedUrl) {
         return sendJson(res, 200, { range: report.range, timezone: report.timezone, startDate: report.startDate, endDate: report.endDate, updatedAt: report.updatedAt, storage: report.storage, chapters: report.chapters });
       }
       if (pathname === "/api/analytics/videos") {
-        return sendJson(res, 200, { range: report.range, timezone: report.timezone, startDate: report.startDate, endDate: report.endDate, updatedAt: report.updatedAt, storage: report.storage, videos: report.videos, difficulty: report.difficulty });
+        return sendJson(res, 200, { range: report.range, timezone: report.timezone, startDate: report.startDate, endDate: report.endDate, updatedAt: report.updatedAt, storage: report.storage, videos: report.videos, difficulty: report.difficulty, languages: report.languages });
       }
       return sendJson(res, 200, report);
     } catch (err) {

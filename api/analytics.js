@@ -144,9 +144,10 @@ module.exports = async function handler(req, res) {
       const term = urlObj.searchParams.get("term") || "all";
       const chapter = urlObj.searchParams.get("chapter") || "all";
       const level = urlObj.searchParams.get("level") || "all";
+      const language = urlObj.searchParams.get("language") || "all";
       const content = loadBundledContentSafe();
 
-      const report = await store.buildAnalyticsReport({ range, cls, term, chapter, level, content });
+      const report = await store.buildAnalyticsReport({ range, cls, term, chapter, level, language, content });
       if (action === "classes") {
         return send(res, 200, { range: report.range, timezone: report.timezone, startDate: report.startDate, endDate: report.endDate, earliestDate: report.earliestDate, latestDate: report.latestDate, updatedAt: report.updatedAt, storage: report.storage, classes: report.classes });
       }
@@ -154,7 +155,7 @@ module.exports = async function handler(req, res) {
         return send(res, 200, { range: report.range, timezone: report.timezone, startDate: report.startDate, endDate: report.endDate, earliestDate: report.earliestDate, latestDate: report.latestDate, updatedAt: report.updatedAt, storage: report.storage, chapters: report.chapters });
       }
       if (action === "videos") {
-        return send(res, 200, { range: report.range, timezone: report.timezone, startDate: report.startDate, endDate: report.endDate, earliestDate: report.earliestDate, latestDate: report.latestDate, updatedAt: report.updatedAt, storage: report.storage, videos: report.videos, difficulty: report.difficulty });
+        return send(res, 200, { range: report.range, timezone: report.timezone, startDate: report.startDate, endDate: report.endDate, earliestDate: report.earliestDate, latestDate: report.latestDate, updatedAt: report.updatedAt, storage: report.storage, videos: report.videos, difficulty: report.difficulty, languages: report.languages });
       }
       return send(res, 200, report);
     } catch (err) {

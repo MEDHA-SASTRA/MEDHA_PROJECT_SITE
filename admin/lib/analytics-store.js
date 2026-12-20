@@ -106,6 +106,14 @@ function readContentSafe(contentOverride) {
   return JSON.parse(fs.readFileSync(fp, "utf8"));
 }
 
+function normalizeVideoLanguage(lang, fallback = "en") {
+  const raw = String(lang || "").trim().toLowerCase();
+  if (raw === "ta" || raw === "tamil") return "ta";
+  if (raw === "en" || raw === "english") return "en";
+  if (raw === "unspecified") return "unspecified";
+  return fallback;
+}
+
 function buildCatalogIndex(content) {
   const data = content || { classes: [], terms: [], chapters: [] };
   const classes = new Map();
@@ -167,6 +175,7 @@ function buildCatalogIndex(content) {
           chapterNo: chObj.no,
           chapterTitle: chObj.title,
           level: lv,
+          language: normalizeVideoLanguage(v.language, "en"),
           url: v.url || ""
         });
       });
@@ -821,6 +830,8 @@ async function recordEvent(action, payload, { content, now } = {}) {
       err.status = 400;
       throw err;
     }
+    const catVideo = catalog.videos.get(videoId);
+    const language = normalizeVideoLanguage(body.language, catVideo.language || "en");
     if (eventId && markSeenLocal(`vc:${eventId}`)) return { ok: true, deduplicated: true };
     if (status.mode === "upstash-redis") {
       if (eventId && !(await acquireRedisEventLock(`vc:${eventId}`))) return { ok: true, deduplicated: true };
@@ -833,7 +844,7 @@ async function recordEvent(action, payload, { content, now } = {}) {
         day,
         action: "video-click",
         dedupeKey: eventId ? `vc:${eventId}` : "",
-        payload: { videoId }
+        payload: { videoId, language }
       });
     } else {
       await mutateLocalStore(store => {
@@ -841,7 +852,7 @@ async function recordEvent(action, payload, { content, now } = {}) {
         b.videoClicks[videoId] = (b.videoClicks[videoId] || 0) + 1;
       });
     }
-    return { ok: true, videoId };
+    return { ok: true, videoId, language };
   }
 
   if (action === "watch-time") {
@@ -851,6 +862,8 @@ async function recordEvent(action, payload, { content, now } = {}) {
       err.status = 400;
       throw err;
     }
+    const catVideo = catalog.videos.get(videoId);
+    const language = normalizeVideoLanguage(body.language, catVideo.language || "en");
     const sessionId = String(body.sessionId || "").trim();
     if (!/^[A-Za-z0-9_-]{6,80}$/.test(sessionId)) {
       const err = new Error("Invalid video sessionId.");
@@ -898,6 +911,7 @@ async function recordEvent(action, payload, { content, now } = {}) {
         dedupeKey: batchKey,
         payload: {
           videoId,
+          language,
           sessionId,
           batchSeq,
           sessionCounted: allowNewSession,
@@ -925,7 +939,7 @@ async function recordEvent(action, payload, { content, now } = {}) {
 }
 
 /* ---- Dynamic Aggregation & Reporting ---- */
-async function buildAnalyticsReport({ range = "30d", cls = "all", term = "all", chapter = "all", level = "all", content, now } = {}) {
+async function buildAnalyticsReport({ range = "30d", cls = "all", term = "all", chapter = "all", level = "all", language = "all", content, now } = {}) {
   const { range: resolvedRange, startDate, endDate, timezone } = resolveRangeDates(range, now || new Date());
   const store = await readAllDaysStore(startDate, endDate);
   const contentObj = readContentSafe(content);
@@ -1002,6 +1016,7 @@ async function buildAnalyticsReport({ range = "30d", cls = "all", term = "all", 
       chapterNo: v.chapterNo,
       chapterTitle: v.chapterTitle,
       difficultyLevel: v.level,
+      language: v.language || "en",
       url: v.url,
       clicks: 0,
       playbackSessions: 0,
@@ -1123,6 +1138,7 @@ async function buildAnalyticsReport({ range = "30d", cls = "all", term = "all", 
   const hasTermFilter = term !== "all" && term !== "" && term !== undefined;
   const hasChapterFilter = chapter !== "all" && chapter !== "" && chapter !== undefined;
   const hasLevelFilter = level !== "all" && level !== "" && level !== undefined;
+  const hasLanguageFilter = language !== "all" && language !== "" && language !== undefined;
 
   if (hasClassFilter) {
     const clsNum = Number(cls);
@@ -1145,21 +1161,42 @@ async function buildAnalyticsReport({ range = "30d", cls = "all", term = "all", 
     const lv = String(level).toLowerCase();
     videosList = videosList.filter(v => v.difficultyLevel === lv);
   }
+  if (hasLanguageFilter) {
+    const langNorm = normalizeVideoLanguage(language, "");
+    videosList = videosList.filter(v => normalizeVideoLanguage(v.language, "en") === langNorm);
+  }
 
   const difficultyMap = {
     low: { level: "low", label: "Low Level", clicks: 0, playbackSessions: 0, totalWatchSeconds: 0, avgWatchSeconds: 0 },
     medium: { level: "medium", label: "Medium Level", clicks: 0, playbackSessions: 0, totalWatchSeconds: 0, avgWatchSeconds: 0 },
     high: { level: "high", label: "High Level", clicks: 0, playbackSessions: 0, totalWatchSeconds: 0, avgWatchSeconds: 0 }
   };
+  const languageMap = {
+    en: { language: "en", label: "English", clicks: 0, playbackSessions: 0, totalWatchSeconds: 0, watchHours: 0, avgWatchSeconds: 0 },
+    ta: { language: "ta", label: "Tamil (தமிழ்)", clicks: 0, playbackSessions: 0, totalWatchSeconds: 0, watchHours: 0, avgWatchSeconds: 0 }
+  };
   videosList.forEach(v => {
     const d = difficultyMap[v.difficultyLevel];
-    if (!d) return;
-    d.clicks += v.clicks;
-    d.playbackSessions += v.playbackSessions;
-    d.totalWatchSeconds = Number((d.totalWatchSeconds + v.totalWatchSeconds).toFixed(1));
+    if (d) {
+      d.clicks += v.clicks;
+      d.playbackSessions += v.playbackSessions;
+      d.totalWatchSeconds = Number((d.totalWatchSeconds + v.totalWatchSeconds).toFixed(1));
+    }
+    const langKey = normalizeVideoLanguage(v.language, "unspecified");
+    if (!languageMap[langKey]) {
+      languageMap[langKey] = { language: langKey, label: "Unspecified", clicks: 0, playbackSessions: 0, totalWatchSeconds: 0, watchHours: 0, avgWatchSeconds: 0 };
+    }
+    const lObj = languageMap[langKey];
+    lObj.clicks += v.clicks;
+    lObj.playbackSessions += v.playbackSessions;
+    lObj.totalWatchSeconds = Number((lObj.totalWatchSeconds + v.totalWatchSeconds).toFixed(1));
   });
   for (const d of Object.values(difficultyMap)) {
     d.avgWatchSeconds = d.playbackSessions > 0 ? Math.round(d.totalWatchSeconds / d.playbackSessions) : 0;
+  }
+  for (const lObj of Object.values(languageMap)) {
+    lObj.watchHours = Number((lObj.totalWatchSeconds / 3600).toFixed(2));
+    lObj.avgWatchSeconds = lObj.playbackSessions > 0 ? Math.round(lObj.totalWatchSeconds / lObj.playbackSessions) : 0;
   }
 
   const totalClassOpens = classesList.reduce((s, c) => s + c.opens, 0);
@@ -1177,7 +1214,7 @@ async function buildAnalyticsReport({ range = "30d", cls = "all", term = "all", 
     endDate,
     earliestDate: earliestRecorded,
     latestDate: latestRecorded || todayIst,
-    filtered: hasClassFilter || hasTermFilter || hasChapterFilter || hasLevelFilter,
+    filtered: hasClassFilter || hasTermFilter || hasChapterFilter || hasLevelFilter || hasLanguageFilter,
     updatedAt: new Date().toISOString(),
     storage,
     summary: {
@@ -1197,7 +1234,8 @@ async function buildAnalyticsReport({ range = "30d", cls = "all", term = "all", 
     terms: termsList,
     chapters: chaptersList,
     videos: videosList,
-    difficulty: difficultyMap
+    difficulty: difficultyMap,
+    languages: languageMap
   };
 }
 

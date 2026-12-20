@@ -92,12 +92,23 @@ let TERM_OPTIONS = {
     { id: "full", label: "Full Syllabus" }
   ]
 };
-/* Video difficulty levels available inside each chapter card. */
+/* Video difficulty levels and supported languages available inside each chapter card. */
 const VIDEO_LEVELS = [
   { key: "low", label: "Low Level" },
   { key: "medium", label: "Medium Level" },
   { key: "high", label: "High Level" }
 ];
+const VIDEO_LANGUAGES = [
+  { key: "en", label: "English", displayLabel: "English", emptyMessage: "English videos will be available soon." },
+  { key: "ta", label: "தமிழ்", displayLabel: "Tamil", emptyMessage: "தமிழ் காணொளிகள் விரைவில் கிடைக்கும்." }
+];
+function normalizeVideoLanguage(lang) {
+  return String(lang || "").trim().toLowerCase() === "ta" ? "ta" : "en";
+}
+function videoLangInfo(langKey) {
+  const k = normalizeVideoLanguage(langKey);
+  return VIDEO_LANGUAGES.find(x => x.key === k) || VIDEO_LANGUAGES[0];
+}
 /* Special back-matter / reference entries from the syllabus spreadsheet (kept distinct from numbered teaching chapters). */
 let REFERENCE_SECTIONS = {
   "6-3": [
@@ -1285,26 +1296,29 @@ function normalizeVideoList(entry, chId = "", lvKey = "") {
     if (typeof v === "string") {
       const u = v.trim();
       if (!u) return null;
-      return { id: fallbackId, title: `Video ${i + 1}`, url: cleanPath(u) };
+      return { id: fallbackId, title: `Video ${i + 1}`, url: cleanPath(u), language: "en" };
     }
     if (typeof v === "object" && v) {
       const u = (v.url || v.src || "").trim();
       if (!u) return null;
-      return { id: v.id || fallbackId, title: v.title || v.name || `Video ${i + 1}`, url: cleanPath(u) };
+      return { id: v.id || fallbackId, title: v.title || v.name || `Video ${i + 1}`, url: cleanPath(u), language: normalizeVideoLanguage(v.language) };
     }
     return null;
   }).filter(Boolean);
 }
-function getLevelVideos(l, levelKey) {
+function getLevelVideos(l, levelKey, langKey = null) {
   if (!l) return [];
   const chId = l.id || (l.cls ? `c${l.cls}-${l.term || "direct"}-ch${l.no || 0}` : "");
+  let list = [];
   if (l.levels && Object.prototype.hasOwnProperty.call(l.levels, levelKey)) {
-    return normalizeVideoList(l.levels[levelKey], chId, levelKey);
+    list = normalizeVideoList(l.levels[levelKey], chId, levelKey);
+  } else if (!l.levels && levelKey === "low" && l.demo) {
+    list = normalizeVideoList(l.demo, chId, levelKey);
   }
-  if (!l.levels && levelKey === "low" && l.demo) {
-    return normalizeVideoList(l.demo, chId, levelKey);
+  if (langKey === "en" || langKey === "ta") {
+    return list.filter(v => normalizeVideoLanguage(v.language) === langKey);
   }
-  return [];
+  return list;
 }
 function getVideos(l) {
   return VIDEO_LEVELS.reduce((all, lv) => all.concat(getLevelVideos(l, lv.key)), []);
@@ -1518,7 +1532,8 @@ document.addEventListener("click", e => {
     if (t.id === "clr") { $("#q").value = ""; state.chapter = null; renderResults(); return; }
     if (t.dataset.chapterToggle !== undefined) { toggleChapterCard(t.closest(".chapter-card")); return; }
     if (t.dataset.manual) { const mRaw = t.dataset.mterm; openManuals(+t.dataset.manual, mRaw ? (/^\d+$/.test(mRaw) ? +mRaw : mRaw) : null); return; }
-    if (t.dataset.playLesson !== undefined && t.dataset.playVideo !== undefined) { playChapterVideo(+t.dataset.playLesson, +t.dataset.playVideo, t.dataset.playLevel); return; }
+    if (t.dataset.playLesson !== undefined && t.dataset.playVideo !== undefined) { playChapterVideo(+t.dataset.playLesson, +t.dataset.playVideo, t.dataset.playLevel, t.dataset.playLang); return; }
+    if (t.dataset.switchLang !== undefined) { openVideoModal(+t.dataset.langLesson, t.dataset.langLevel, t.dataset.switchLang); return; }
     if (t.dataset.missing) { openMissing(t.dataset.missing); return; }
     return;
   }
@@ -1533,14 +1548,17 @@ $("#q").addEventListener("input", () => { state.chapter = null; renderResults();
 const dlg = $("#dlg");
 $("#dx").onclick = () => dlg.close();
 dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close() });
-dlg.addEventListener("close", () => {
-  if (window.MEDHA_TRACKER) window.MEDHA_TRACKER.stopActiveVideo("modal_close");
+function clearDialogVideoElement() {
   const v = dlg.querySelector("video");
   if (v && typeof v.pause === "function") {
     v.pause();
     v.removeAttribute("src");
     if (typeof v.load === "function") v.load();
   }
+}
+dlg.addEventListener("close", () => {
+  if (window.MEDHA_TRACKER) window.MEDHA_TRACKER.stopActiveVideo("modal_close");
+  clearDialogVideoElement();
   $("#dm").innerHTML = "";
   $("#dd").innerHTML = "";
 });
@@ -1561,64 +1579,96 @@ function renderVideoPlayer(url, title) {
   }
   return `<div class="player player-video"><video src="${esc(raw)}" controls autoplay playsinline preload="metadata"></video></div>`;
 }
-function openVideoModal(idx, levelKey = "low") {
+function renderLanguageTabsHtml(idx, levelKey, activeLang, enCount, taCount) {
+  const counts = { en: enCount, ta: taCount };
+  return `<div class="lang-tabs" role="tablist" aria-label="Video Language">${VIDEO_LANGUAGES.map(lang => {
+    const active = lang.key === activeLang;
+    return `<button type="button" role="tab" aria-selected="${active}" class="lang-tab${active ? " active" : ""}" data-switch-lang="${lang.key}" data-lang-lesson="${idx}" data-lang-level="${esc(levelKey)}">${esc(lang.label)} (${counts[lang.key] || 0})</button>`;
+  }).join("")}</div>`;
+}
+function openVideoModal(idx, levelKey = "low", langOverride = null) {
+  if (window.MEDHA_TRACKER) window.MEDHA_TRACKER.stopActiveVideo(langOverride ? "switch_language" : "open_modal");
+  clearDialogVideoElement();
   const l = LESSONS[idx];
   if (!l) return;
   const lvName = levelLabelOf(levelKey);
-  const vids = getLevelVideos(l, levelKey);
-  if (!vids.length) {
-    $("#dt").textContent = `${label(l)} · Chapter ${l.no}: ${l.title} – ${lvName}`;
+  const allVids = getLevelVideos(l, levelKey);
+  const enVids = allVids.filter(v => normalizeVideoLanguage(v.language) === "en");
+  const taVids = allVids.filter(v => normalizeVideoLanguage(v.language) === "ta");
+  const activeLang = langOverride
+    ? normalizeVideoLanguage(langOverride)
+    : (enVids.length > 0 ? "en" : (taVids.length > 0 ? "ta" : "en"));
+  const langInfo = videoLangInfo(activeLang);
+  const vids = activeLang === "ta" ? taVids : enVids;
+  const tabsHtml = renderLanguageTabsHtml(idx, levelKey, activeLang, enVids.length, taVids.length);
+
+  if (!allVids.length) {
+    $("#dt").textContent = `${label(l)} · Chapter ${l.no}: ${l.title} — ${lvName}`;
     $("#dm").innerHTML = `<div class="player"><div><b>Video not available yet</b><br>The ${esc(lvName)} video for this chapter has not been uploaded yet.</div></div>`;
-    $("#dd").innerHTML = "";
-    dlg.showModal();
+    $("#dd").innerHTML = `${tabsHtml}<div class="lang-empty-msg">${esc(langInfo.emptyMessage)}</div>`;
+    if (!dlg.open) dlg.showModal();
     return;
   }
-  if (vids.length === 1) {
-    $("#dt").textContent = `${label(l)} · Chapter ${l.no}: ${l.title} – ${lvName}`;
-    $("#dm").innerHTML = renderVideoPlayer(vids[0].url, vids[0].title);
-    const subTitle = vids[0].title && vids[0].title !== "Video 1" ? vids[0].title : (l.desc || l.title);
-    $("#dd").innerHTML = `<p style="margin:0;color:var(--muted);font-size:.92rem">${esc(subTitle)}</p>`;
-    dlg.showModal();
-    if (window.MEDHA_TRACKER) {
-      window.MEDHA_TRACKER.trackVideoClick(l, levelKey, vids[0]);
-      window.MEDHA_TRACKER.attachVideoWatch($("#dm").querySelector("video"), l, levelKey, vids[0]);
-    }
-  } else {
-    $("#dt").textContent = `${label(l)} · Chapter ${l.no}: ${l.title} – ${lvName}`;
+
+  if (!vids.length) {
+    $("#dt").textContent = `${label(l)} · Chapter ${l.no}: ${l.title} — ${lvName} · ${langInfo.label}`;
     $("#dm").innerHTML = "";
-    $("#dd").innerHTML = `
-      <p style="margin:0 0 12px;color:var(--muted);font-size:.92rem">${esc(lvName)} has ${vids.length} demo videos. Select a video to play:</p>
-      <div class="video-list" style="display:flex;flex-direction:column;gap:10px">
-        ${vids.map((v, i) => `
-          <button type="button" class="btn sm video-choice" data-play-lesson="${idx}" data-play-level="${esc(levelKey)}" data-play-video="${i}" style="text-align:left;display:flex;align-items:center;justify-content:space-between;cursor:pointer">
-            <span>▶ ${esc(v.title)}</span>
-            <span style="font-size:.82rem;font-weight:600;opacity:.85">Play Video ↗</span>
-          </button>
-        `).join("")}
-      </div>
-    `;
-    dlg.showModal();
+    $("#dd").innerHTML = `${tabsHtml}<div class="lang-empty-msg">${esc(langInfo.emptyMessage)}</div>`;
+    if (!dlg.open) dlg.showModal();
+    return;
   }
+
+  if (!langOverride && vids.length === 1) {
+    playChapterVideo(idx, 0, levelKey, activeLang);
+    return;
+  }
+
+  $("#dt").textContent = `${label(l)} · Chapter ${l.no}: ${l.title} — ${lvName} · ${langInfo.label}`;
+  $("#dm").innerHTML = "";
+  $("#dd").innerHTML = `
+    ${tabsHtml}
+    <p style="margin:0 0 12px;color:var(--muted);font-size:.92rem">${esc(lvName)} (${esc(langInfo.label)}) has ${vids.length} demo video${vids.length === 1 ? "" : "s"}. Select a video to play:</p>
+    <div class="video-list" style="display:flex;flex-direction:column;gap:10px">
+      ${vids.map((v, i) => `
+        <button type="button" class="btn sm video-choice" data-play-lesson="${idx}" data-play-level="${esc(levelKey)}" data-play-lang="${activeLang}" data-play-video="${i}" style="text-align:left;display:flex;align-items:center;justify-content:space-between;cursor:pointer">
+          <span>▶ ${esc(v.title)}</span>
+          <span style="font-size:.82rem;font-weight:600;opacity:.85">Play Video ↗</span>
+        </button>
+      `).join("")}
+    </div>
+  `;
+  if (!dlg.open) dlg.showModal();
 }
-function playChapterVideo(lessonIdx, videoIdx, levelKey = "low") {
+function playChapterVideo(lessonIdx, videoIdx, levelKey = "low", langOverride = null) {
   if (window.MEDHA_TRACKER) window.MEDHA_TRACKER.stopActiveVideo("switch_video");
+  clearDialogVideoElement();
   const l = LESSONS[lessonIdx];
   if (!l) return;
   const lvName = levelLabelOf(levelKey);
-  const vids = getLevelVideos(l, levelKey);
+  const allVids = getLevelVideos(l, levelKey);
+  const enVids = allVids.filter(v => normalizeVideoLanguage(v.language) === "en");
+  const taVids = allVids.filter(v => normalizeVideoLanguage(v.language) === "ta");
+  const activeLang = langOverride
+    ? normalizeVideoLanguage(langOverride)
+    : (enVids.length > 0 ? "en" : (taVids.length > 0 ? "ta" : "en"));
+  const langInfo = videoLangInfo(activeLang);
+  const vids = activeLang === "ta" ? taVids : enVids;
   const current = vids[videoIdx];
   if (!current) return;
-  $("#dt").textContent = `${label(l)} · Chapter ${l.no}: ${l.title} (${lvName}) – ${current.title}`;
+  const tabsHtml = renderLanguageTabsHtml(lessonIdx, levelKey, activeLang, enVids.length, taVids.length);
+  $("#dt").textContent = `${label(l)} · Chapter ${l.no}: ${l.title} — ${lvName} · ${langInfo.label} — ${current.title}`;
   $("#dm").innerHTML = renderVideoPlayer(current.url, current.title);
+  if (!dlg.open) dlg.showModal();
   if (window.MEDHA_TRACKER) {
     window.MEDHA_TRACKER.trackVideoClick(l, levelKey, current);
     window.MEDHA_TRACKER.attachVideoWatch($("#dm").querySelector("video"), l, levelKey, current);
   }
   $("#dd").innerHTML = `
-    <p style="margin:0 0 10px;color:var(--muted);font-size:.88rem">Available ${esc(lvName)} videos for this chapter:</p>
+    ${tabsHtml}
+    <p style="margin:0 0 10px;color:var(--muted);font-size:.88rem">Available ${esc(lvName)} ${esc(langInfo.displayLabel)} videos for this chapter:</p>
     <div class="video-list" style="display:flex;flex-direction:column;gap:8px">
       ${vids.map((v, i) => `
-        <button type="button" class="btn sm video-choice${i === videoIdx ? " active" : ""}" data-play-lesson="${lessonIdx}" data-play-level="${esc(levelKey)}" data-play-video="${i}" style="text-align:left;display:flex;align-items:center;justify-content:space-between;cursor:pointer">
+        <button type="button" class="btn sm video-choice${i === videoIdx ? " active" : ""}" data-play-lesson="${lessonIdx}" data-play-level="${esc(levelKey)}" data-play-lang="${activeLang}" data-play-video="${i}" style="text-align:left;display:flex;align-items:center;justify-content:space-between;cursor:pointer">
           <span>${i === videoIdx ? "▶" : "▷"} ${esc(v.title)}</span>
           <span style="font-size:.82rem;font-weight:${i === videoIdx ? "800" : "600"};opacity:.9">${i === videoIdx ? "Now Playing ●" : "Switch Video"}</span>
         </button>
@@ -2154,7 +2204,7 @@ renderClasses(); renderResults(); renderRecent();
     const mapLevelVideos = arr => {
       if (!Array.isArray(arr)) return arr || null;
       const pub = arr.filter(isPublished).slice().sort(byOrder);
-      return pub.length ? pub.map(v => ({ id: v.id || "", title: v.title, url: v.url })) : null;
+      return pub.length ? pub.map(v => ({ id: v.id || "", title: v.title, url: v.url, language: normalizeVideoLanguage(v.language) })) : null;
     };
 
     LESSONS = data.chapters.filter(isPublished).slice().sort(byOrder).map(ch => ({
@@ -2455,6 +2505,10 @@ renderClasses(); renderResults(); renderRecent();
     return (videoObj && videoObj.id) || `${chId}-${levelKey || "low"}-${sanitizeVideoSlug(videoObj && videoObj.title)}`;
   }
 
+  function normalizeLang(lang) {
+    return String(lang || "").trim().toLowerCase() === "ta" ? "ta" : "en";
+  }
+
   function getAnalyticsBase() {
     if (typeof window !== "undefined" && window.MEDHA_ANALYTICS_API_BASE) {
       return String(window.MEDHA_ANALYTICS_API_BASE).replace(/\/+$/, "");
@@ -2564,6 +2618,7 @@ renderClasses(); renderResults(); renderRecent();
       cls: Number(lesson.cls),
       termKey: lesson.term !== undefined && lesson.term !== null ? String(lesson.term) : "direct",
       difficultyLevel: levelKey || "low",
+      language: normalizeLang(videoObj.language),
       eventId: nextEventId("vc")
     });
   }
@@ -2780,7 +2835,8 @@ renderClasses(); renderResults(); renderRecent();
       chapterId: resolveChapterId(lesson),
       cls: Number(lesson.cls),
       termKey: lesson.term !== undefined && lesson.term !== null ? String(lesson.term) : "direct",
-      difficultyLevel: levelKey || "low"
+      difficultyLevel: levelKey || "low",
+      language: normalizeLang(videoObj.language)
     };
     state.activeVideoSession = createVideoSession(videoEl, meta);
     return state.activeVideoSession;

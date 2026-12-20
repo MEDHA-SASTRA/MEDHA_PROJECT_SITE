@@ -50,6 +50,7 @@
       videoTerm: "",
       videoChapterId: "",
       videoLevel: "low",
+      videoLanguage: "all",
       manualFilterClass: "all"
     },
     analytics: {
@@ -57,6 +58,7 @@
       classFilter: "all",
       termFilter: "all",
       levelFilter: "all",
+      languageFilter: "all",
       chapterSearch: "",
       videoSearch: "",
       chapterSort: { key: "opens", dir: "desc" },
@@ -765,6 +767,39 @@
     `;
   }
 
+  function renderLanguageComparison(langs) {
+    const el = $("#chartLanguage");
+    if (!el) return;
+    const keys = [
+      { key: "en", label: "English", cls: "bar-fill" },
+      { key: "ta", label: "Tamil (தமிழ்)", cls: "bar-fill-gold" }
+    ];
+    if (langs && langs.unspecified && (langs.unspecified.clicks > 0 || langs.unspecified.playbackSessions > 0 || langs.unspecified.totalWatchSeconds > 0)) {
+      keys.push({ key: "unspecified", label: "Unspecified", cls: "bar-fill-green" });
+    }
+    const maxSec = Math.max(1, ...keys.map(k => (langs && langs[k.key] && langs[k.key].totalWatchSeconds) || 0));
+    el.innerHTML = `
+      <div class="lang-cards">
+        ${keys.map(k => {
+          const d = (langs && langs[k.key]) || { clicks: 0, playbackSessions: 0, totalWatchSeconds: 0, watchHours: 0, avgWatchSeconds: 0 };
+          const pct = Math.round(((d.totalWatchSeconds || 0) / maxSec) * 100);
+          return `
+            <div class="diff-card">
+              <strong>${esc(k.label)}</strong>
+              <div class="bar-track" style="margin-bottom:8px"><div class="bar-fill ${k.cls}" style="width:${pct}%"></div></div>
+              <div class="diff-stat">
+                Clicks: <strong>${fmtNum(d.clicks)}</strong><br>
+                Played: <strong>${fmtNum(d.playbackSessions)}</strong><br>
+                Total Watch: <strong>${fmtHours(d.totalWatchSeconds)}</strong> <span class="muted-text">(${fmtDuration(d.totalWatchSeconds)})</span><br>
+                Avg Watch: <strong>${fmtDuration(d.avgWatchSeconds)}</strong>
+              </div>
+            </div>
+          `;
+        }).join("")}
+      </div>
+    `;
+  }
+
   /* ---- 2. Class Management ---- */
   function renderClassesView() {
     const data = appState.content;
@@ -801,6 +836,39 @@
           }).join("")}
         </tbody>
       </table>
+    `;
+  }
+
+  function renderLanguageComparison(langs) {
+    const el = $("#chartLanguage");
+    if (!el) return;
+    const keys = [
+      { key: "en", label: "English", cls: "bar-fill" },
+      { key: "ta", label: "Tamil (தமிழ்)", cls: "bar-fill-gold" }
+    ];
+    if (langs && langs.unspecified && (langs.unspecified.clicks > 0 || langs.unspecified.playbackSessions > 0 || langs.unspecified.totalWatchSeconds > 0)) {
+      keys.push({ key: "unspecified", label: "Unspecified", cls: "bar-fill-green" });
+    }
+    const maxSec = Math.max(1, ...keys.map(k => (langs && langs[k.key] && langs[k.key].totalWatchSeconds) || 0));
+    el.innerHTML = `
+      <div class="lang-cards">
+        ${keys.map(k => {
+          const d = (langs && langs[k.key]) || { clicks: 0, playbackSessions: 0, totalWatchSeconds: 0, watchHours: 0, avgWatchSeconds: 0 };
+          const pct = Math.round(((d.totalWatchSeconds || 0) / maxSec) * 100);
+          return `
+            <div class="diff-card">
+              <strong>${esc(k.label)}</strong>
+              <div class="bar-track" style="margin-bottom:8px"><div class="bar-fill ${k.cls}" style="width:${pct}%"></div></div>
+              <div class="diff-stat">
+                Clicks: <strong>${fmtNum(d.clicks)}</strong><br>
+                Played: <strong>${fmtNum(d.playbackSessions)}</strong><br>
+                Total Watch: <strong>${fmtHours(d.totalWatchSeconds)}</strong> <span class="muted-text">(${fmtDuration(d.totalWatchSeconds)})</span><br>
+                Avg Watch: <strong>${fmtDuration(d.avgWatchSeconds)}</strong>
+              </div>
+            </div>
+          `;
+        }).join("")}
+      </div>
     `;
   }
 
@@ -1140,6 +1208,39 @@
     `;
   }
 
+  function renderLanguageComparison(langs) {
+    const el = $("#chartLanguage");
+    if (!el) return;
+    const keys = [
+      { key: "en", label: "English", cls: "bar-fill" },
+      { key: "ta", label: "Tamil (தமிழ்)", cls: "bar-fill-gold" }
+    ];
+    if (langs && langs.unspecified && (langs.unspecified.clicks > 0 || langs.unspecified.playbackSessions > 0 || langs.unspecified.totalWatchSeconds > 0)) {
+      keys.push({ key: "unspecified", label: "Unspecified", cls: "bar-fill-green" });
+    }
+    const maxSec = Math.max(1, ...keys.map(k => (langs && langs[k.key] && langs[k.key].totalWatchSeconds) || 0));
+    el.innerHTML = `
+      <div class="lang-cards">
+        ${keys.map(k => {
+          const d = (langs && langs[k.key]) || { clicks: 0, playbackSessions: 0, totalWatchSeconds: 0, watchHours: 0, avgWatchSeconds: 0 };
+          const pct = Math.round(((d.totalWatchSeconds || 0) / maxSec) * 100);
+          return `
+            <div class="diff-card">
+              <strong>${esc(k.label)}</strong>
+              <div class="bar-track" style="margin-bottom:8px"><div class="bar-fill ${k.cls}" style="width:${pct}%"></div></div>
+              <div class="diff-stat">
+                Clicks: <strong>${fmtNum(d.clicks)}</strong><br>
+                Played: <strong>${fmtNum(d.playbackSessions)}</strong><br>
+                Total Watch: <strong>${fmtHours(d.totalWatchSeconds)}</strong> <span class="muted-text">(${fmtDuration(d.totalWatchSeconds)})</span><br>
+                Avg Watch: <strong>${fmtDuration(d.avgWatchSeconds)}</strong>
+              </div>
+            </div>
+          `;
+        }).join("")}
+      </div>
+    `;
+  }
+
   $("#chapterClassSelect").onchange = e => {
     appState.filters.chapterClass = Number(e.target.value);
     appState.filters.chapterTerm = "";
@@ -1292,16 +1393,39 @@
         : "Select Video File (.mp4, .webm, .mov, .m4v — max 95 MB for GitHub)";
     }
 
-    const videos = selectedCh ? ((selectedCh.levels && selectedCh.levels[lv]) || []).slice().sort(byOrder) : [];
+    const allLevelVideos = selectedCh ? ((selectedCh.levels && selectedCh.levels[lv]) || []).slice().sort(byOrder) : [];
+    const enCount = allLevelVideos.filter(v => (v.language || "en") !== "ta").length;
+    const taCount = allLevelVideos.filter(v => v.language === "ta").length;
+    const langFilter = appState.filters.videoLanguage || "all";
+
+    const langTabWrap = $("#videoLangFilterTabs");
+    if (langTabWrap) {
+      langTabWrap.querySelectorAll(".lang-filter-tab").forEach(btn => {
+        const key = btn.dataset.vidLang;
+        btn.classList.toggle("active", key === langFilter);
+        if (key === "all") btn.textContent = `All (${allLevelVideos.length})`;
+        else if (key === "en") btn.textContent = `English (${enCount})`;
+        else if (key === "ta") btn.textContent = `தமிழ் (${taCount})`;
+      });
+    }
+
+    const videos = langFilter === "all"
+      ? allLevelVideos
+      : allLevelVideos.filter(v => ((v.language === "ta") ? "ta" : "en") === langFilter);
+
     if (!videos.length) {
-      $("#videoItemsList").innerHTML = `<div class="empty-state">No ${esc(lvLabel)} videos added for this chapter yet.</div>`;
+      const emptyLangNote = langFilter === "en" ? "English " : langFilter === "ta" ? "Tamil (தமிழ்) " : "";
+      $("#videoItemsList").innerHTML = `<div class="empty-state">No ${emptyLangNote}${esc(lvLabel)} videos added for this chapter yet.</div>`;
       return;
     }
 
-    $("#videoItemsList").innerHTML = videos.map((v, idx) => `
+    $("#videoItemsList").innerHTML = videos.map((v, idx) => {
+      const isTa = v.language === "ta";
+      const langBadge = `<span class="tag ${isTa ? "tag-lang-ta" : "tag-lang-en"}">${isTa ? "தமிழ்" : "English"}</span>`;
+      return `
       <div class="item-card">
         <div class="item-card-main">
-          <strong>${idx + 1}. ${esc(v.title)} ${statusTag(v.status)} <span class="tag tag-info">${v.storage === "blob" ? "Private Cloud" : v.storage === "external" ? "External URL" : "Local Repo"}</span></strong>
+          <strong>${idx + 1}. ${esc(v.title)} ${langBadge} ${statusTag(v.status)} <span class="tag tag-info">${v.storage === "blob" ? "Private Cloud" : v.storage === "external" ? "External URL" : "Local Repo"}</span></strong>
           <div class="item-card-meta">${esc(v.url)}${v.sizeBytes ? ` (${formatBytes(v.sizeBytes)})` : ""}</div>
         </div>
         <div class="row-actions">
@@ -1313,7 +1437,8 @@
           <button type="button" class="btn btn-danger btn-xs" data-del-video="${esc(v.id)}">Delete</button>
         </div>
       </div>
-    `).join("");
+    `;
+    }).join("");
   }
 
   $("#videoClassSelect").onchange = e => {
@@ -1338,6 +1463,15 @@
     resetVideoReplaceMode();
     renderVideosView();
   });
+  const vidLangTabs = $("#videoLangFilterTabs");
+  if (vidLangTabs) {
+    vidLangTabs.addEventListener("click", e => {
+      const btn = e.target.closest("[data-vid-lang]");
+      if (!btn) return;
+      appState.filters.videoLanguage = btn.dataset.vidLang || "all";
+      renderVideosView();
+    });
+  }
 
   function syncVideoSourceMode() {
     const mode = document.querySelector('input[name="videoSourceMode"]:checked')?.value || "file";
@@ -1443,6 +1577,7 @@
     $("#videoSubmitBtn").textContent = "Upload & Save Draft";
     $("#videoCancelReplaceBtn").hidden = true;
     $("#videoUploadForm").reset();
+    if ($("#videoLangInput")) $("#videoLangInput").value = "en";
     $("#videoSizeHint").textContent = "";
     $("#videoProgressWrap").hidden = true;
     $("#videoRetryUploadBtn").hidden = true;
@@ -1464,6 +1599,7 @@
 
     const title = $("#videoTitleInput").value.trim();
     const level = appState.filters.videoLevel;
+    const language = ($("#videoLangInput") && $("#videoLangInput").value === "ta") ? "ta" : "en";
     const replaceVideoId = $("#replaceVideoId").value;
     const mode = document.querySelector('input[name="videoSourceMode"]:checked')?.value || "file";
 
@@ -1481,7 +1617,7 @@
         if (!url) return toast("Enter an external video URL.", "err");
         await api("/api/videos/external", {
           method: "POST",
-          body: { chapterId, level, title, url, replaceVideoId }
+          body: { chapterId, level, language, title, url, replaceVideoId }
         });
       } else {
         const file = $("#videoFileInput").files && $("#videoFileInput").files[0];
@@ -1517,12 +1653,13 @@
           cancelBtn.hidden = true;
           await api("/api/videos/register", {
             method: "POST",
-            body: { chapterId, level, title, url: blobRes.url, sizeBytes: blobRes.sizeBytes, replaceVideoId }
+            body: { chapterId, level, language, title, url: blobRes.url, sizeBytes: blobRes.sizeBytes, replaceVideoId }
           });
         } else {
           await uploadWithProgress("/api/videos/upload", file, {
             "X-Chapter-Id": encodeURIComponent(chapterId),
             "X-Level": level,
+            "X-Video-Language": language,
             "X-Title": encodeURIComponent(title),
             "X-File-Name": encodeURIComponent(file.name),
             "X-Replace-Video-Id": encodeURIComponent(replaceVideoId)
@@ -1571,11 +1708,19 @@
     if (editBtn) {
       const vid = list.find(v => v.id === editBtn.dataset.editVideo);
       if (!vid) return;
+      const vidLang = vid.language === "ta" ? "ta" : "en";
       openModal(`Edit Video`, `
         <form id="editVidForm" class="stack-form">
           <div class="field">
             <label for="evTitle">Video Title</label>
             <input id="evTitle" type="text" value="${esc(vid.title)}" required>
+          </div>
+          <div class="field">
+            <label for="evLanguage">Video Language</label>
+            <select id="evLanguage" class="select-input">
+              <option value="en" ${vidLang === "en" ? "selected" : ""}>English</option>
+              <option value="ta" ${vidLang === "ta" ? "selected" : ""}>தமிழ் (Tamil)</option>
+            </select>
           </div>
           <div class="field">
             <label for="evLevel">Difficulty Level</label>
@@ -1595,7 +1740,7 @@
         try {
           await api(`/api/videos/${encodeURIComponent(vid.id)}`, {
             method: "PUT",
-            body: { title: $("#evTitle").value.trim(), level: $("#evLevel").value }
+            body: { title: $("#evTitle").value.trim(), language: $("#evLanguage").value, level: $("#evLevel").value }
           });
           closeModal();
           await refreshAll();
@@ -1611,6 +1756,7 @@
       if (!vid) return;
       $("#replaceVideoId").value = vid.id;
       $("#videoTitleInput").value = vid.title;
+      if ($("#videoLangInput")) $("#videoLangInput").value = vid.language === "ta" ? "ta" : "en";
       $("#videoFormHeading").textContent = `Replace Video: ${vid.title}`;
       $("#videoSubmitBtn").textContent = "Save Replacement (Draft)";
       $("#videoCancelReplaceBtn").hidden = false;
@@ -1620,10 +1766,17 @@
 
     const moveBtn = e.target.closest("[data-move-video]");
     if (moveBtn && ch) {
-      const idx = list.findIndex(v => v.id === moveBtn.dataset.moveVideo);
-      const nextIdx = idx + Number(moveBtn.dataset.dir);
-      if (idx < 0 || nextIdx < 0 || nextIdx >= list.length) return;
-      [list[idx], list[nextIdx]] = [list[nextIdx], list[idx]];
+      const langFilter = appState.filters.videoLanguage || "all";
+      const visibleList = langFilter === "all"
+        ? list
+        : list.filter(v => ((v.language === "ta") ? "ta" : "en") === langFilter);
+      const vIdx = visibleList.findIndex(v => v.id === moveBtn.dataset.moveVideo);
+      const vNext = vIdx + Number(moveBtn.dataset.dir);
+      if (vIdx < 0 || vNext < 0 || vNext >= visibleList.length) return;
+      const fullA = list.findIndex(v => v.id === visibleList[vIdx].id);
+      const fullB = list.findIndex(v => v.id === visibleList[vNext].id);
+      if (fullA < 0 || fullB < 0) return;
+      [list[fullA], list[fullB]] = [list[fullB], list[fullA]];
       await api("/api/videos/reorder", {
         method: "POST",
         body: { chapterId: ch.id, level: lv, orderedIds: list.map(v => v.id) }
@@ -2570,6 +2723,13 @@
       loadAnalyticsReport();
     };
 
+    if ($("#anaFilterLanguage")) {
+      $("#anaFilterLanguage").onchange = e => {
+        appState.analytics.languageFilter = e.target.value;
+        loadAnalyticsReport();
+      };
+    }
+
     $("#anaChapterSearch").oninput = e => {
       appState.analytics.chapterSearch = e.target.value.trim().toLowerCase();
       renderAnalyticsReportContent();
@@ -2609,7 +2769,8 @@
         range: ana.range,
         cls: ana.classFilter,
         term: ana.termFilter,
-        level: ana.levelFilter
+        level: ana.levelFilter,
+        language: ana.languageFilter || "all"
       });
       const report = await api(`/api/analytics/summary?${qs.toString()}`);
       if (seq !== ana.reqSeq) return;
@@ -2640,6 +2801,7 @@
       terms.map(t => `<option value="${esc(t.termKey)}"${String(ana.termFilter) === String(t.termKey) ? " selected" : ""}>${ana.classFilter === "all" ? `Class ${t.cls} — ` : ""}${esc(t.label)}</option>`).join("");
 
     $("#anaFilterLevel").value = ana.levelFilter || "all";
+    if ($("#anaFilterLanguage")) $("#anaFilterLanguage").value = ana.languageFilter || "all";
   }
 
   function renderAnalyticsReportContent() {
@@ -2679,6 +2841,7 @@
     renderAnalyticsKpis(report.summary || {}, Boolean(report.filtered));
     renderVisitorTrendChart(report.dailyTrend || []);
     renderDifficultyComparison(report.difficulty || {});
+    renderLanguageComparison(report.languages || {});
     renderAnalyticsClassesTable(report.classes || []);
     renderAnalyticsChaptersTable(report.chapters || []);
     renderAnalyticsVideosTable(report.videos || []);
@@ -2756,6 +2919,39 @@
     `;
   }
 
+  function renderLanguageComparison(langs) {
+    const el = $("#chartLanguage");
+    if (!el) return;
+    const keys = [
+      { key: "en", label: "English", cls: "bar-fill" },
+      { key: "ta", label: "Tamil (தமிழ்)", cls: "bar-fill-gold" }
+    ];
+    if (langs && langs.unspecified && (langs.unspecified.clicks > 0 || langs.unspecified.playbackSessions > 0 || langs.unspecified.totalWatchSeconds > 0)) {
+      keys.push({ key: "unspecified", label: "Unspecified", cls: "bar-fill-green" });
+    }
+    const maxSec = Math.max(1, ...keys.map(k => (langs && langs[k.key] && langs[k.key].totalWatchSeconds) || 0));
+    el.innerHTML = `
+      <div class="lang-cards">
+        ${keys.map(k => {
+          const d = (langs && langs[k.key]) || { clicks: 0, playbackSessions: 0, totalWatchSeconds: 0, watchHours: 0, avgWatchSeconds: 0 };
+          const pct = Math.round(((d.totalWatchSeconds || 0) / maxSec) * 100);
+          return `
+            <div class="diff-card">
+              <strong>${esc(k.label)}</strong>
+              <div class="bar-track" style="margin-bottom:8px"><div class="bar-fill ${k.cls}" style="width:${pct}%"></div></div>
+              <div class="diff-stat">
+                Clicks: <strong>${fmtNum(d.clicks)}</strong><br>
+                Played: <strong>${fmtNum(d.playbackSessions)}</strong><br>
+                Total Watch: <strong>${fmtHours(d.totalWatchSeconds)}</strong> <span class="muted-text">(${fmtDuration(d.totalWatchSeconds)})</span><br>
+                Avg Watch: <strong>${fmtDuration(d.avgWatchSeconds)}</strong>
+              </div>
+            </div>
+          `;
+        }).join("")}
+      </div>
+    `;
+  }
+
   function renderDifficultyComparison(diff) {
     const levels = [
       { key: "low", label: "Low Level", cls: "bar-fill-green" },
@@ -2776,6 +2972,39 @@
                 Clicks: <strong>${fmtNum(d.clicks)}</strong><br>
                 Played: <strong>${fmtNum(d.playbackSessions)}</strong><br>
                 Watch Time: <strong>${fmtDuration(d.totalWatchSeconds)}</strong><br>
+                Avg Watch: <strong>${fmtDuration(d.avgWatchSeconds)}</strong>
+              </div>
+            </div>
+          `;
+        }).join("")}
+      </div>
+    `;
+  }
+
+  function renderLanguageComparison(langs) {
+    const el = $("#chartLanguage");
+    if (!el) return;
+    const keys = [
+      { key: "en", label: "English", cls: "bar-fill" },
+      { key: "ta", label: "Tamil (தமிழ்)", cls: "bar-fill-gold" }
+    ];
+    if (langs && langs.unspecified && (langs.unspecified.clicks > 0 || langs.unspecified.playbackSessions > 0 || langs.unspecified.totalWatchSeconds > 0)) {
+      keys.push({ key: "unspecified", label: "Unspecified", cls: "bar-fill-green" });
+    }
+    const maxSec = Math.max(1, ...keys.map(k => (langs && langs[k.key] && langs[k.key].totalWatchSeconds) || 0));
+    el.innerHTML = `
+      <div class="lang-cards">
+        ${keys.map(k => {
+          const d = (langs && langs[k.key]) || { clicks: 0, playbackSessions: 0, totalWatchSeconds: 0, watchHours: 0, avgWatchSeconds: 0 };
+          const pct = Math.round(((d.totalWatchSeconds || 0) / maxSec) * 100);
+          return `
+            <div class="diff-card">
+              <strong>${esc(k.label)}</strong>
+              <div class="bar-track" style="margin-bottom:8px"><div class="bar-fill ${k.cls}" style="width:${pct}%"></div></div>
+              <div class="diff-stat">
+                Clicks: <strong>${fmtNum(d.clicks)}</strong><br>
+                Played: <strong>${fmtNum(d.playbackSessions)}</strong><br>
+                Total Watch: <strong>${fmtHours(d.totalWatchSeconds)}</strong> <span class="muted-text">(${fmtDuration(d.totalWatchSeconds)})</span><br>
                 Avg Watch: <strong>${fmtDuration(d.avgWatchSeconds)}</strong>
               </div>
             </div>
@@ -2888,7 +3117,10 @@
     const ana = appState.analytics;
     const q = ana.videoSearch;
     const filtered = q
-      ? videos.filter(v => `${v.title} ${v.videoId} ${v.chapterTitle} ${v.difficultyLevel} Class ${v.cls}`.toLowerCase().includes(q))
+      ? videos.filter(v => {
+          const langSearch = v.language === "ta" ? "ta tamil தமிழ்" : v.language === "unspecified" ? "unspecified" : "en english";
+          return `${v.title} ${v.videoId} ${v.chapterTitle} ${v.difficultyLevel} ${langSearch} Class ${v.cls}`.toLowerCase().includes(q);
+        })
       : videos;
 
     if (!filtered.length) {
@@ -2905,6 +3137,7 @@
       { key: "termLabel", label: "Term" },
       { key: "chapterTitle", label: "Chapter" },
       { key: "difficultyLevel", label: "Difficulty Level" },
+      { key: "language", label: "Language" },
       { key: "clicks", label: "Clicks" },
       { key: "playbackSessions", label: "Playback Sessions" },
       { key: "totalWatchSeconds", label: "Total Watch Time" },
@@ -2917,19 +3150,25 @@
           <tr>${cols.map(col => `<th class="sort-th" data-vid-sort="${col.key}">${col.label}${sortIndicator(ana.videoSort, col.key)}</th>`).join("")}</tr>
         </thead>
         <tbody>
-          ${sorted.map(v => `
+          ${sorted.map(v => {
+            const langNorm = v.language === "ta" ? "ta" : (v.language === "unspecified" ? "unspecified" : "en");
+            const langDisplay = langNorm === "ta" ? "தமிழ்" : (langNorm === "unspecified" ? "Unspecified" : "English");
+            const langCls = langNorm === "ta" ? "tag-lang-ta" : "tag-lang-en";
+            return `
             <tr>
               <td><strong>${esc(v.title || v.videoId)}</strong></td>
               <td>Class ${esc(v.cls)}</td>
               <td>${esc(v.termLabel || "")}</td>
               <td>${esc(v.chapterNo || "")} ${esc(v.chapterTitle || "")}</td>
               <td><span class="tag tag-pub">${esc(String(v.difficultyLevel || "low").toUpperCase())}</span></td>
+              <td><span class="tag ${langCls}">${esc(langDisplay)}</span></td>
               <td>${fmtNum(v.clicks)}</td>
               <td>${fmtNum(v.playbackSessions)}</td>
               <td>${fmtDuration(v.totalWatchSeconds)}</td>
               <td>${fmtDuration(v.avgWatchSeconds)}</td>
             </tr>
-          `).join("")}
+          `;
+          }).join("")}
         </tbody>
       </table>
     `;

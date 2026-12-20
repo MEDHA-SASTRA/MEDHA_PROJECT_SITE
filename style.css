@@ -785,18 +785,84 @@ dialog::backdrop {
     border-radius: 10px;
     padding: 10px 14px;
     font: inherit;
-    transition: background .15s, border-color .15s, transform .15s
+    transition: background .16s ease, border-color .16s ease, color .16s ease, transform .16s ease
 }
 
-.video-choice:hover {
+.video-choice * {
+    color: inherit;
+    transition: color .16s ease
+}
+
+.video-choice:hover,
+.video-choice:focus-visible,
+.video-choice:active {
+    background: var(--ink);
     border-color: var(--sky);
+    color: #fff;
     transform: translateY(-1px)
 }
 
-.video-choice.active {
+.video-choice.active,
+.video-choice.active:hover,
+.video-choice.active:focus-visible {
     background: var(--blue);
     border-color: var(--blue);
     color: #fff
+}
+
+.lang-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 2px 0 12px;
+    padding: 4px;
+    background: var(--bg-soft, #f3f5fc);
+    border: 1px solid var(--line);
+    border-radius: 12px
+}
+
+.lang-tab {
+    flex: 1 1 130px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px 14px;
+    border-radius: 9px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background .16s ease, color .16s ease, border-color .16s ease, box-shadow .16s ease
+}
+
+.lang-tab:hover,
+.lang-tab:focus-visible {
+    background: rgba(34, 43, 140, .1);
+    color: var(--blue);
+    outline: none
+}
+
+.lang-tab.active,
+.lang-tab.active:hover {
+    background: var(--blue);
+    color: #fff;
+    border-color: var(--blue);
+    box-shadow: 0 2px 8px rgba(34, 43, 140, .22)
+}
+
+.lang-empty-msg {
+    padding: 16px 14px;
+    border-radius: 10px;
+    border: 1px dashed var(--line);
+    background: var(--bg-soft, #f8f9fd);
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 600;
+    text-align: center
 }
 
 .dbody {
@@ -1468,7 +1534,20 @@ footer p {
 :root[data-theme="dark"] .tab[aria-pressed=true]:hover { background: #8FA0FF; border-color: #8FA0FF; }
 :root[data-theme="dark"] .cls:hover { border-color: #8FA0FF; }
 :root[data-theme="dark"] .cls[aria-pressed=true] { background: #8FA0FF; border-color: #8FA0FF; }
-:root[data-theme="dark"] .video-choice.active { background: #3B4DC4; border-color: #8FA0FF; color: #fff; }
+:root[data-theme="dark"] .video-choice { color: #E8EAF6; }
+:root[data-theme="dark"] .video-choice:hover,
+:root[data-theme="dark"] .video-choice:focus-visible,
+:root[data-theme="dark"] .video-choice:active { background: #1e2a78; border-color: #8FA0FF; color: #fff; }
+:root[data-theme="dark"] .video-choice.active,
+:root[data-theme="dark"] .video-choice.active:hover,
+:root[data-theme="dark"] .video-choice.active:focus-visible { background: #3B4DC4; border-color: #8FA0FF; color: #fff; }
+:root[data-theme="dark"] .lang-tabs { background: #141936; border-color: rgba(143,160,255,.22); }
+:root[data-theme="dark"] .lang-tab { color: #E8EAF6; }
+:root[data-theme="dark"] .lang-tab:hover,
+:root[data-theme="dark"] .lang-tab:focus-visible { background: rgba(143,160,255,.16); color: #fff; }
+:root[data-theme="dark"] .lang-tab.active,
+:root[data-theme="dark"] .lang-tab.active:hover { background: #3B4DC4; border-color: #8FA0FF; color: #fff; }
+:root[data-theme="dark"] .lang-empty-msg { background: #141936; border-color: rgba(143,160,255,.28); color: #E8EAF6; }
 :root[data-theme="dark"] .thumb { box-shadow: inset 0 0 0 1px rgba(255,255,255,.06); }
 :root[data-theme="dark"] .car { border-color: var(--line); }
 :root[data-theme="dark"] .idband { background: #fff; } /* logos need a light background */
