@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-20T12:24:05.234Z",
-  "publishedAt": "2026-12-20T12:24:05.234Z",
+  "updatedAt": "2026-12-20T13:08:32.024Z",
+  "publishedAt": "2026-12-20T13:08:32.023Z",
   "hasUnpublishedChanges": false,
   "classes": [
     {
@@ -420,11 +420,44 @@
       "desc": "",
       "order": 4,
       "status": "published",
-      "added": "",
+      "added": "2026-12-20",
       "levels": {
-        "low": [],
-        "medium": [],
-        "high": []
+        "low": [
+          {
+            "id": "vid-mxvtw436-18caa6",
+            "title": "Triangles",
+            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class6_t2_geometry_l1_v1_english_withvoice_mxvts0rf.mp4",
+            "storage": "blob",
+            "sizeBytes": 11556666,
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-20T12:34:45.810Z"
+          }
+        ],
+        "medium": [
+          {
+            "id": "vid-mxvu5jmx-47390b",
+            "title": "Angles and Parallel Line",
+            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class6_t2_geometry_l2_v1_english_withvoice_mxvu1l3w.mp4",
+            "storage": "blob",
+            "sizeBytes": 9160766,
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-20T12:42:05.865Z"
+          }
+        ],
+        "high": [
+          {
+            "id": "vid-mxvudpm6-b7c0a5",
+            "title": "Perpendicular Line, Parallel Line, isosceles triangle",
+            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class6_t2_geometry_l3_v1_english_withvoice_mxvu9d9x.mp4",
+            "storage": "blob",
+            "sizeBytes": 19374952,
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-20T12:48:26.862Z"
+          }
+        ]
       }
     },
     {
@@ -438,10 +471,51 @@
       "desc": "",
       "order": 5,
       "status": "published",
-      "added": "",
+      "added": "2026-12-20",
       "levels": {
-        "low": [],
-        "medium": [],
+        "low": [
+          {
+            "id": "vid-mxvuktxh-497129",
+            "title": "Q1: Tree Diagrams of Numerical Expressions",
+            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class6_t2_informationprocessing_l1_q1_v1_english_withvoice_mxvug81b.mp4",
+            "storage": "blob",
+            "sizeBytes": 14830668,
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-20T12:53:59.045Z"
+          },
+          {
+            "id": "vid-mxvus47x-5b1833",
+            "title": "Q2: Tree Diagrams of Numerical Expressions",
+            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class6_t2_informationprocessing_l1_q2_v2_english_withvoice_mxvuqpsr.mp4",
+            "storage": "blob",
+            "sizeBytes": 9025240,
+            "order": 2,
+            "status": "published",
+            "uploadedAt": "2026-12-20T12:59:38.973Z"
+          },
+          {
+            "id": "vid-mxvuty4j-792223",
+            "title": "Q3: Tree Diagrams of Numerical Expressions",
+            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class6_t2_informationprocessing_l1_q3_v3_english_withvoice_mxvusno0.mp4",
+            "storage": "blob",
+            "sizeBytes": 9599451,
+            "order": 3,
+            "status": "published",
+            "uploadedAt": "2026-12-20T13:01:04.387Z"
+          }
+        ],
+        "medium": [
+          {
+            "id": "vid-mxvv2ibd-46ec91",
+            "title": "Check whether (x − y) + z and x − (y + z) are equal",
+            "url": "https://drive.google.com/file/d/14Q_OY6YGQSfHp-dHOmxnMq0SSQSLpN7z/view?usp=sharing",
+            "storage": "external",
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-20T13:07:43.802Z"
+          }
+        ],
         "high": []
       }
     },
@@ -1485,6 +1559,13 @@
     ]
   },
   "publishLog": [
+    {
+      "id": "pub-mxvv3jiv-4c687e",
+      "publishedAt": "2026-12-20T13:08:32.023Z",
+      "summary": "class 6 videos added part 2",
+      "gitCommitted": true,
+      "gitPushed": true
+    },
     {
       "id": "pub-mxvtidte-8774c7",
       "publishedAt": "2026-12-20T12:24:05.234Z",
