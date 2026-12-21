@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-21T04:53:55.792Z",
-  "publishedAt": "2026-12-20T15:29:31.699Z",
+  "updatedAt": "2026-12-21T07:21:49.489Z",
+  "publishedAt": "2026-12-21T07:21:49.489Z",
   "hasUnpublishedChanges": false,
   "classes": [
     {
@@ -141,13 +141,15 @@
           {
             "id": "vid-mxvx8pfp-53ec02",
             "title": "Addition, Subtraction and Estimation with Large Numbers",
-            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class-6-term1-level-2_mxvx88j9.mp4",
-            "storage": "blob",
-            "sizeBytes": 8903090,
+            "url": "src/Videos/Class_6/Term_1/Chapter_1/Medium/en/class6_t2_geometry_l3_v1_english.mp4",
+            "storage": "local",
+            "sizeBytes": 16197348,
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-20T14:08:32.197Z",
-            "language": "en"
+            "uploadedAt": "2026-12-21T07:21:14.378Z",
+            "language": "en",
+            "migratedFromBlob": true,
+            "sha256": "a0ef9c76cbca91c6bea55c33b9e1c581b97f5339a85ab495bf3b0a798447e11b"
           }
         ],
         "high": [
@@ -1909,6 +1911,13 @@
     ]
   },
   "publishLog": [
+    {
+      "id": "pub-mxwy5iup-71b29e",
+      "publishedAt": "2026-12-21T07:21:49.489Z",
+      "summary": "test git storage",
+      "gitCommitted": true,
+      "gitPushed": true
+    },
     {
       "id": "pub-mxw04v1v-9c6c14",
       "publishedAt": "2026-12-20T15:29:31.699Z",
