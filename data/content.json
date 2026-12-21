@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-20T15:29:31.699Z",
+  "updatedAt": "2026-12-21T04:53:55.792Z",
   "publishedAt": "2026-12-20T15:29:31.699Z",
   "hasUnpublishedChanges": false,
   "classes": [
@@ -122,7 +122,8 @@
             "sizeBytes": 12722046,
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-14T06:44:03.859Z"
+            "uploadedAt": "2026-12-14T06:44:03.859Z",
+            "language": "en"
           },
           {
             "id": "vid-mxvx7b5n-2968a7",
@@ -132,7 +133,8 @@
             "sizeBytes": 10501985,
             "order": 2,
             "status": "published",
-            "uploadedAt": "2026-12-20T14:07:27.035Z"
+            "uploadedAt": "2026-12-20T14:07:27.035Z",
+            "language": "en"
           }
         ],
         "medium": [
@@ -144,7 +146,8 @@
             "sizeBytes": 8903090,
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-20T14:08:32.197Z"
+            "uploadedAt": "2026-12-20T14:08:32.197Z",
+            "language": "en"
           }
         ],
         "high": [
@@ -156,7 +159,8 @@
             "sizeBytes": 7587673,
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-20T14:10:28.832Z"
+            "uploadedAt": "2026-12-20T14:10:28.832Z",
+            "language": "en"
           }
         ]
       }
@@ -182,7 +186,8 @@
             "storage": "local",
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-12T09:55:23.843Z"
+            "uploadedAt": "2026-12-12T09:55:23.843Z",
+            "language": "en"
           },
           {
             "id": "c6-t1-ch2-low-v2",
@@ -191,7 +196,8 @@
             "storage": "local",
             "order": 2,
             "status": "published",
-            "uploadedAt": "2026-12-12T09:55:23.843Z"
+            "uploadedAt": "2026-12-12T09:55:23.843Z",
+            "language": "en"
           },
           {
             "id": "c6-t1-ch2-low-v3",
@@ -200,16 +206,18 @@
             "storage": "local",
             "order": 3,
             "status": "published",
-            "uploadedAt": "2026-12-12T09:55:23.843Z"
+            "uploadedAt": "2026-12-12T09:55:23.843Z",
+            "language": "en"
           },
           {
             "id": "c6-t1-ch2-low-v4",
             "title": "Shape Pattern Detection",
-            "url": "src/Videos/Class_6/Class_6_Video4.mp4",
+            "url": "src/Videos/Class_6/class_6_ Video4.mp4",
             "storage": "local",
             "order": 4,
             "status": "published",
-            "uploadedAt": "2026-12-12T09:55:23.843Z"
+            "uploadedAt": "2026-12-12T09:55:23.843Z",
+            "language": "en"
           }
         ],
         "medium": [],
@@ -238,7 +246,8 @@
             "sizeBytes": 12255736,
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-20T14:12:20.977Z"
+            "uploadedAt": "2026-12-20T14:12:20.977Z",
+            "language": "en"
           }
         ],
         "medium": [
@@ -250,7 +259,8 @@
             "sizeBytes": 8310843,
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-20T14:13:13.936Z"
+            "uploadedAt": "2026-12-20T14:13:13.936Z",
+            "language": "en"
           }
         ],
         "high": [
@@ -262,7 +272,8 @@
             "sizeBytes": 6827914,
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-20T14:14:25.851Z"
+            "uploadedAt": "2026-12-20T14:14:25.851Z",
+            "language": "en"
           }
         ]
       }
@@ -284,36 +295,39 @@
           {
             "id": "vid-mxvrufvt-d1a8c1",
             "title": "Making Angles with Dots",
-            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class6_t1_geometry_l1_english_withvoice_mxvrs362.mp4",
-            "storage": "blob",
+            "url": "src/Videos/Class_6/Term_1/Chapter_4/Low/en/class6_t1_geometry_l1_english_withvoice_mxvrs362.mp4",
+            "storage": "local",
             "sizeBytes": 11991868,
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-20T11:37:28.553Z"
+            "uploadedAt": "2026-12-20T11:37:28.553Z",
+            "language": "en"
           }
         ],
         "medium": [
           {
             "id": "vid-mxvs6jzp-c9ceea",
             "title": "Complementary and Supplementary Angles",
-            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class6_t1_geometry_l2_english_withvoice_mxvs5ete.mp4",
-            "storage": "blob",
+            "url": "src/Videos/Class_6/Term_1/Chapter_4/Medium/en/class6_t1_geometry_l2_english_withvoice_mxvs5ete.mp4",
+            "storage": "local",
             "sizeBytes": 14077221,
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-20T11:46:53.749Z"
+            "uploadedAt": "2026-12-20T11:46:53.749Z",
+            "language": "en"
           }
         ],
         "high": [
           {
             "id": "vid-mxvs8mcp-8ab327",
             "title": "Lines, Points of Concurrency and Points of Intersection",
-            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class6_t1_geometry_l3_english_withvoice_mxvs7s1r.mp4",
-            "storage": "blob",
+            "url": "src/Videos/Class_6/Term_1/Chapter_4/High/en/class6_t1_geometry_l3_english_withvoice_mxvs7s1r.mp4",
+            "storage": "local",
             "sizeBytes": 8104681,
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-20T11:48:30.121Z"
+            "uploadedAt": "2026-12-20T11:48:30.121Z",
+            "language": "en"
           }
         ]
       }
@@ -340,7 +354,8 @@
             "sizeBytes": 7573808,
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-20T14:16:02.121Z"
+            "uploadedAt": "2026-12-20T14:16:02.121Z",
+            "language": "en"
           }
         ],
         "medium": [
@@ -352,7 +367,8 @@
             "sizeBytes": 5649839,
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-20T14:17:23.804Z"
+            "uploadedAt": "2026-12-20T14:17:23.804Z",
+            "language": "en"
           }
         ],
         "high": [
@@ -364,7 +380,8 @@
             "sizeBytes": 7033448,
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-20T14:19:00.241Z"
+            "uploadedAt": "2026-12-20T14:19:00.241Z",
+            "language": "en"
           }
         ]
       }
@@ -386,36 +403,39 @@
           {
             "id": "vid-mxvscz6e-3fc1dd",
             "title": "Counting The Ways",
-            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class6_t1_information_processing_l1_english_withvoice_mxvsbame.mp4",
-            "storage": "blob",
+            "url": "src/Videos/Class_6/Term_1/Chapter_6/Low/en/class6_t1_information_processing_l1_english_withvoice_mxvsbame.mp4",
+            "storage": "local",
             "sizeBytes": 22699199,
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-20T11:51:53.366Z"
+            "uploadedAt": "2026-12-20T11:51:53.366Z",
+            "language": "en"
           }
         ],
         "medium": [
           {
             "id": "vid-mxvsgc8o-92ceb6",
             "title": "Patterns and Puzzles: Magic Triangle and Sudoku",
-            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class6_t1_information_processing_l2_english_withvoice_mxvsentr.mp4",
-            "storage": "blob",
+            "url": "src/Videos/Class_6/Term_1/Chapter_6/Medium/en/class6_t1_information_processing_l2_english_withvoice_mxvsentr.mp4",
+            "storage": "local",
             "sizeBytes": 21005539,
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-20T11:54:30.264Z"
+            "uploadedAt": "2026-12-20T11:54:30.264Z",
+            "language": "en"
           }
         ],
         "high": [
           {
             "id": "vid-mxvsjinb-bf14ae",
             "title": "Number Puzzles",
-            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class6_t1_information_processing_l3_english_withvoice_mxvsir62.mp4",
-            "storage": "blob",
+            "url": "src/Videos/Class_6/Term_1/Chapter_6/High/en/class6_t1_information_processing_l3_english_withvoice_mxvsir62.mp4",
+            "storage": "local",
             "sizeBytes": 10160095,
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-20T11:56:58.535Z"
+            "uploadedAt": "2026-12-20T11:56:58.535Z",
+            "language": "en"
           }
         ]
       }
@@ -460,7 +480,8 @@
             "sizeBytes": 10004409,
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-20T14:22:05.851Z"
+            "uploadedAt": "2026-12-20T14:22:05.851Z",
+            "language": "en"
           }
         ],
         "medium": [
@@ -472,7 +493,8 @@
             "sizeBytes": 11280142,
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-20T14:23:36.272Z"
+            "uploadedAt": "2026-12-20T14:23:36.272Z",
+            "language": "en"
           }
         ],
         "high": [
@@ -484,7 +506,8 @@
             "sizeBytes": 25629802,
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-20T14:26:02.526Z"
+            "uploadedAt": "2026-12-20T14:26:02.526Z",
+            "language": "en"
           }
         ]
       }
@@ -506,36 +529,39 @@
           {
             "id": "vid-mxvt16yd-e1e34a",
             "title": "Profit, Loss and Discount",
-            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class6_maths_profit_loss_discount_english_silent_l1_withvoice_mxvsu9ix.mp4",
-            "storage": "blob",
+            "url": "src/Videos/Class_6/Term_2/Chapter_3/Low/en/class6_maths_profit_loss_discount_english_silent_l1_withvoice_mxvsu9ix.mp4",
+            "storage": "local",
             "sizeBytes": 32243802,
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-20T12:10:43.190Z"
+            "uploadedAt": "2026-12-20T12:10:43.190Z",
+            "language": "en"
           }
         ],
         "medium": [
           {
             "id": "vid-mxvt4wx3-93e5b7",
             "title": "Profit and Loss",
-            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/english_profit_and_loss_silent_l2_withvoice_mxvt2olw.mp4",
-            "storage": "blob",
+            "url": "src/Videos/Class_6/Term_2/Chapter_3/Medium/en/english_profit_and_loss_silent_l2_withvoice_mxvt2olw.mp4",
+            "storage": "local",
             "sizeBytes": 9796635,
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-20T12:13:36.807Z"
+            "uploadedAt": "2026-12-20T12:13:36.807Z",
+            "language": "en"
           }
         ],
         "high": [
           {
             "id": "vid-mxvta7tx-7c8721",
             "title": "Profit and Loss",
-            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class6_profitloss_english_silent_l3_withvoice_mxvt7ip3.mp4",
-            "storage": "blob",
+            "url": "src/Videos/Class_6/Term_2/Chapter_3/High/en/class6_profitloss_english_silent_l3_withvoice_mxvt7ip3.mp4",
+            "storage": "local",
             "sizeBytes": 8391302,
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-20T12:17:44.229Z"
+            "uploadedAt": "2026-12-20T12:17:44.229Z",
+            "language": "en"
           }
         ]
       }
@@ -557,36 +583,39 @@
           {
             "id": "vid-mxvtw436-18caa6",
             "title": "Triangles",
-            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class6_t2_geometry_l1_v1_english_withvoice_mxvts0rf.mp4",
-            "storage": "blob",
+            "url": "src/Videos/Class_6/Term_2/Chapter_4/Low/en/class6_t2_geometry_l1_v1_english_withvoice_mxvts0rf.mp4",
+            "storage": "local",
             "sizeBytes": 11556666,
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-20T12:34:45.810Z"
+            "uploadedAt": "2026-12-20T12:34:45.810Z",
+            "language": "en"
           }
         ],
         "medium": [
           {
             "id": "vid-mxvu5jmx-47390b",
             "title": "Angles and Parallel Line",
-            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class6_t2_geometry_l2_v1_english_withvoice_mxvu1l3w.mp4",
-            "storage": "blob",
+            "url": "src/Videos/Class_6/Term_2/Chapter_4/Medium/en/class6_t2_geometry_l2_v1_english_withvoice_mxvu1l3w.mp4",
+            "storage": "local",
             "sizeBytes": 9160766,
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-20T12:42:05.865Z"
+            "uploadedAt": "2026-12-20T12:42:05.865Z",
+            "language": "en"
           }
         ],
         "high": [
           {
             "id": "vid-mxvudpm6-b7c0a5",
             "title": "Perpendicular Line, Parallel Line, isosceles triangle",
-            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class6_t2_geometry_l3_v1_english_withvoice_mxvu9d9x.mp4",
-            "storage": "blob",
+            "url": "src/Videos/Class_6/Term_2/Chapter_4/High/en/class6_t2_geometry_l3_v1_english_withvoice_mxvu9d9x.mp4",
+            "storage": "local",
             "sizeBytes": 19374952,
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-20T12:48:26.862Z"
+            "uploadedAt": "2026-12-20T12:48:26.862Z",
+            "language": "en"
           }
         ]
       }
@@ -608,96 +637,105 @@
           {
             "id": "vid-mxvuktxh-497129",
             "title": "Q1: Tree Diagrams of Numerical Expressions",
-            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class6_t2_informationprocessing_l1_q1_v1_english_withvoice_mxvug81b.mp4",
-            "storage": "blob",
+            "url": "src/Videos/Class_6/Term_2/Chapter_5/Low/en/class6_t2_informationprocessing_l1_q1_v1_english_withvoice_mxvug81b.mp4",
+            "storage": "local",
             "sizeBytes": 14830668,
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-20T12:53:59.045Z"
+            "uploadedAt": "2026-12-20T12:53:59.045Z",
+            "language": "en"
           },
           {
             "id": "vid-mxvus47x-5b1833",
             "title": "Q2: Tree Diagrams of Numerical Expressions",
-            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class6_t2_informationprocessing_l1_q2_v2_english_withvoice_mxvuqpsr.mp4",
-            "storage": "blob",
+            "url": "src/Videos/Class_6/Term_2/Chapter_5/Low/en/class6_t2_informationprocessing_l1_q2_v2_english_withvoice_mxvuqpsr.mp4",
+            "storage": "local",
             "sizeBytes": 9025240,
             "order": 2,
             "status": "published",
-            "uploadedAt": "2026-12-20T12:59:38.973Z"
+            "uploadedAt": "2026-12-20T12:59:38.973Z",
+            "language": "en"
           },
           {
             "id": "vid-mxvuty4j-792223",
             "title": "Q3: Tree Diagrams of Numerical Expressions",
-            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class6_t2_informationprocessing_l1_q3_v3_english_withvoice_mxvusno0.mp4",
-            "storage": "blob",
+            "url": "src/Videos/Class_6/Term_2/Chapter_5/Low/en/class6_t2_informationprocessing_l1_q3_v3_english_withvoice_mxvusno0.mp4",
+            "storage": "local",
             "sizeBytes": 9599451,
             "order": 3,
             "status": "published",
-            "uploadedAt": "2026-12-20T13:01:04.387Z"
+            "uploadedAt": "2026-12-20T13:01:04.387Z",
+            "language": "en"
           }
         ],
         "medium": [
           {
             "id": "vid-mxvzjpk3-38176c",
             "title": "Check whether expressions are equal using tree diagrams",
-            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/voiced_class6_t2_informationprocessing_l2_q1_v1_english_voicesyn_mxvzic8s.mp4",
-            "storage": "blob",
+            "url": "src/Videos/Class_6/Term_2/Chapter_5/Medium/en/voiced_class6_t2_informationprocessing_l2_q1_v1_english_voicesyn_mxvzic8s.mp4",
+            "storage": "local",
             "sizeBytes": 15980054,
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-20T15:13:04.803Z"
+            "uploadedAt": "2026-12-20T15:13:04.803Z",
+            "language": "en"
           },
           {
             "id": "vid-mxvzmh4f-e2a3ec",
             "title": "Missing Numbers using Trees",
-            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/voiced_class6_t2_informationprocessing_l2_q2_v2_english_voicesyn_mxvzke9d.mp4",
-            "storage": "blob",
+            "url": "src/Videos/Class_6/Term_2/Chapter_5/Medium/en/voiced_class6_t2_informationprocessing_l2_q2_v2_english_voicesyn_mxvzke9d.mp4",
+            "storage": "local",
             "sizeBytes": 11050972,
             "order": 2,
             "status": "published",
-            "uploadedAt": "2026-12-20T15:15:13.840Z"
+            "uploadedAt": "2026-12-20T15:15:13.840Z",
+            "language": "en"
           },
           {
             "id": "vid-mxvzqh2c-dcfe85",
             "title": "Write the missing operations in the trees",
-            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/voiced_class6_t2_informationprocessing_l2_q3_v3_english_voicesyn_mxvzot7x.mp4",
-            "storage": "blob",
+            "url": "src/Videos/Class_6/Term_2/Chapter_5/Medium/en/voiced_class6_t2_informationprocessing_l2_q3_v3_english_voicesyn_mxvzot7x.mp4",
+            "storage": "local",
             "sizeBytes": 6806122,
             "order": 3,
             "status": "published",
-            "uploadedAt": "2026-12-20T15:18:20.388Z"
+            "uploadedAt": "2026-12-20T15:18:20.388Z",
+            "language": "en"
           }
         ],
         "high": [
           {
             "id": "vid-mxvzv8yu-2f1a34",
             "title": "Tree Diagram: Bank Deposit and Withdrawal",
-            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class6_t2_informationprocessing_l3_q1_v1_english_voicesync_mxvzslav.mp4",
-            "storage": "blob",
+            "url": "src/Videos/Class_6/Term_2/Chapter_5/High/en/class6_t2_informationprocessing_l3_q1_v1_english_voicesync_mxvzslav.mp4",
+            "storage": "local",
             "sizeBytes": 9248566,
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-20T15:22:03.174Z"
+            "uploadedAt": "2026-12-20T15:22:03.174Z",
+            "language": "en"
           },
           {
             "id": "vid-mxvzyn13-e6fc42",
             "title": "Gain and Loss With Integers",
-            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class6_t2_informationprocessing_l3_q2_v2_english_voicesync_mxvzwz2p.mp4",
-            "storage": "blob",
+            "url": "src/Videos/Class_6/Term_2/Chapter_5/High/en/class6_t2_informationprocessing_l3_q2_v2_english_voicesync_mxvzwz2p.mp4",
+            "storage": "local",
             "sizeBytes": 6707148,
             "order": 2,
             "status": "published",
-            "uploadedAt": "2026-12-20T15:24:41.367Z"
+            "uploadedAt": "2026-12-20T15:24:41.367Z",
+            "language": "en"
           },
           {
             "id": "vid-mxw04cul-853e8d",
             "title": "Brackets and Tree Diagram",
-            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class6_t2_informationprocessing_l3_q3_v3_english_voicesync_mxw011au.mp4",
-            "storage": "blob",
+            "url": "src/Videos/Class_6/Term_2/Chapter_5/High/en/class6_t2_informationprocessing_l3_q3_v3_english_voicesync_mxw011au.mp4",
+            "storage": "local",
             "sizeBytes": 9125840,
             "order": 3,
             "status": "published",
-            "uploadedAt": "2026-12-20T15:29:08.109Z"
+            "uploadedAt": "2026-12-20T15:29:08.109Z",
+            "language": "en"
           }
         ]
       }
@@ -724,7 +762,8 @@
             "sizeBytes": 11202633,
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-20T14:28:18.101Z"
+            "uploadedAt": "2026-12-20T14:28:18.101Z",
+            "language": "en"
           }
         ],
         "medium": [
@@ -736,7 +775,8 @@
             "sizeBytes": 11304024,
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-20T14:29:12.584Z"
+            "uploadedAt": "2026-12-20T14:29:12.584Z",
+            "language": "en"
           }
         ],
         "high": [
@@ -748,7 +788,8 @@
             "sizeBytes": 7883511,
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-20T14:30:40.608Z"
+            "uploadedAt": "2026-12-20T14:30:40.608Z",
+            "language": "en"
           }
         ]
       }
@@ -775,7 +816,8 @@
             "sizeBytes": 12546300,
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-20T14:33:24.049Z"
+            "uploadedAt": "2026-12-20T14:33:24.049Z",
+            "language": "en"
           }
         ],
         "medium": [
@@ -787,7 +829,8 @@
             "sizeBytes": 10627776,
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-20T14:46:27.083Z"
+            "uploadedAt": "2026-12-20T14:46:27.083Z",
+            "language": "en"
           }
         ],
         "high": [
@@ -799,7 +842,8 @@
             "sizeBytes": 10644256,
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-20T14:49:22.450Z"
+            "uploadedAt": "2026-12-20T14:49:22.450Z",
+            "language": "en"
           }
         ]
       }
@@ -844,7 +888,8 @@
             "sizeBytes": 10958992,
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-20T14:52:41.665Z"
+            "uploadedAt": "2026-12-20T14:52:41.665Z",
+            "language": "en"
           }
         ],
         "medium": [
@@ -856,7 +901,8 @@
             "sizeBytes": 21151948,
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-20T14:53:52.063Z"
+            "uploadedAt": "2026-12-20T14:53:52.063Z",
+            "language": "en"
           }
         ],
         "high": [
@@ -868,7 +914,8 @@
             "sizeBytes": 10733414,
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-20T14:54:57.378Z"
+            "uploadedAt": "2026-12-20T14:54:57.378Z",
+            "language": "en"
           }
         ]
       }
@@ -948,7 +995,8 @@
             "storage": "local",
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-12T09:55:23.843Z"
+            "uploadedAt": "2026-12-12T09:55:23.843Z",
+            "language": "en"
           },
           {
             "id": "c7-t1-ch3-low-v2",
@@ -957,7 +1005,8 @@
             "storage": "local",
             "order": 2,
             "status": "published",
-            "uploadedAt": "2026-12-12T09:55:23.843Z"
+            "uploadedAt": "2026-12-12T09:55:23.843Z",
+            "language": "en"
           }
         ],
         "medium": [],
@@ -1075,7 +1124,8 @@
             "storage": "local",
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-12T09:55:23.843Z"
+            "uploadedAt": "2026-12-12T09:55:23.843Z",
+            "language": "en"
           },
           {
             "id": "c7-t2-ch3-low-v2",
@@ -1084,7 +1134,8 @@
             "storage": "local",
             "order": 2,
             "status": "published",
-            "uploadedAt": "2026-12-12T09:55:23.843Z"
+            "uploadedAt": "2026-12-12T09:55:23.843Z",
+            "language": "en"
           },
           {
             "id": "c7-t2-ch3-low-v3",
@@ -1093,7 +1144,8 @@
             "storage": "local",
             "order": 3,
             "status": "published",
-            "uploadedAt": "2026-12-12T09:55:23.843Z"
+            "uploadedAt": "2026-12-12T09:55:23.843Z",
+            "language": "en"
           },
           {
             "id": "c7-t2-ch3-low-v4",
@@ -1102,7 +1154,8 @@
             "storage": "local",
             "order": 4,
             "status": "published",
-            "uploadedAt": "2026-12-12T09:55:23.843Z"
+            "uploadedAt": "2026-12-12T09:55:23.843Z",
+            "language": "en"
           }
         ],
         "medium": [],
@@ -1202,7 +1255,8 @@
             "storage": "local",
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-12T09:55:23.843Z"
+            "uploadedAt": "2026-12-12T09:55:23.843Z",
+            "language": "en"
           },
           {
             "id": "c7-t3-ch3-low-v2",
@@ -1211,7 +1265,8 @@
             "storage": "local",
             "order": 2,
             "status": "published",
-            "uploadedAt": "2026-12-12T09:55:23.843Z"
+            "uploadedAt": "2026-12-12T09:55:23.843Z",
+            "language": "en"
           },
           {
             "id": "c7-t3-ch3-low-v3",
@@ -1220,7 +1275,8 @@
             "storage": "local",
             "order": 3,
             "status": "published",
-            "uploadedAt": "2026-12-12T09:55:23.843Z"
+            "uploadedAt": "2026-12-12T09:55:23.843Z",
+            "language": "en"
           },
           {
             "id": "c7-t3-ch3-low-v4",
@@ -1229,7 +1285,8 @@
             "storage": "local",
             "order": 4,
             "status": "published",
-            "uploadedAt": "2026-12-12T09:55:23.843Z"
+            "uploadedAt": "2026-12-12T09:55:23.843Z",
+            "language": "en"
           },
           {
             "id": "c7-t3-ch3-low-v5",
@@ -1238,7 +1295,8 @@
             "storage": "local",
             "order": 5,
             "status": "published",
-            "uploadedAt": "2026-12-12T09:55:23.843Z"
+            "uploadedAt": "2026-12-12T09:55:23.843Z",
+            "language": "en"
           }
         ],
         "medium": [],
@@ -1356,7 +1414,8 @@
             "storage": "local",
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-12T09:55:23.843Z"
+            "uploadedAt": "2026-12-12T09:55:23.843Z",
+            "language": "en"
           },
           {
             "id": "c8-full-ch3-low-v2",
@@ -1365,7 +1424,8 @@
             "storage": "local",
             "order": 2,
             "status": "published",
-            "uploadedAt": "2026-12-12T09:55:23.843Z"
+            "uploadedAt": "2026-12-12T09:55:23.843Z",
+            "language": "en"
           },
           {
             "id": "c8-full-ch3-low-v3",
@@ -1374,7 +1434,8 @@
             "storage": "local",
             "order": 3,
             "status": "published",
-            "uploadedAt": "2026-12-12T09:55:23.843Z"
+            "uploadedAt": "2026-12-12T09:55:23.843Z",
+            "language": "en"
           },
           {
             "id": "c8-full-ch3-low-v4",
@@ -1383,7 +1444,8 @@
             "storage": "local",
             "order": 4,
             "status": "published",
-            "uploadedAt": "2026-12-12T09:55:23.843Z"
+            "uploadedAt": "2026-12-12T09:55:23.843Z",
+            "language": "en"
           },
           {
             "id": "c8-full-ch3-low-v5",
@@ -1392,7 +1454,8 @@
             "storage": "local",
             "order": 5,
             "status": "published",
-            "uploadedAt": "2026-12-12T09:55:23.843Z"
+            "uploadedAt": "2026-12-12T09:55:23.843Z",
+            "language": "en"
           }
         ],
         "medium": [],
@@ -1564,7 +1627,8 @@
             "storage": "local",
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-12T09:55:23.843Z"
+            "uploadedAt": "2026-12-12T09:55:23.843Z",
+            "language": "en"
           },
           {
             "id": "c9-ch3-low-v2",
@@ -1573,7 +1637,8 @@
             "storage": "local",
             "order": 2,
             "status": "published",
-            "uploadedAt": "2026-12-12T09:55:23.843Z"
+            "uploadedAt": "2026-12-12T09:55:23.843Z",
+            "language": "en"
           },
           {
             "id": "c9-ch3-low-v3",
@@ -1582,7 +1647,8 @@
             "storage": "local",
             "order": 3,
             "status": "published",
-            "uploadedAt": "2026-12-12T09:55:23.843Z"
+            "uploadedAt": "2026-12-12T09:55:23.843Z",
+            "language": "en"
           },
           {
             "id": "c9-ch3-low-v4",
@@ -1591,7 +1657,8 @@
             "storage": "local",
             "order": 4,
             "status": "published",
-            "uploadedAt": "2026-12-12T09:55:23.843Z"
+            "uploadedAt": "2026-12-12T09:55:23.843Z",
+            "language": "en"
           },
           {
             "id": "c9-ch3-low-v5",
@@ -1600,7 +1667,8 @@
             "storage": "local",
             "order": 5,
             "status": "published",
-            "uploadedAt": "2026-12-12T09:55:23.843Z"
+            "uploadedAt": "2026-12-12T09:55:23.843Z",
+            "language": "en"
           }
         ],
         "medium": [],

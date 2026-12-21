@@ -1,8 +1,10 @@
 admin/.admin-auth.json
+admin/.auth.json
 admin/.env
 .env
 data/analytics.json
 data/analytics.json.tmp
+.migration-artifacts/
 node_modules/
 .DS_Store
 Thumbs.db

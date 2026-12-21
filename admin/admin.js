@@ -1429,7 +1429,7 @@
           <div class="item-card-meta">${esc(v.url)}${v.sizeBytes ? ` (${formatBytes(v.sizeBytes)})` : ""}</div>
         </div>
         <div class="row-actions">
-          <button type="button" class="btn btn-ghost btn-xs" data-preview-kind="video" data-preview-url="${esc(v.url)}" data-preview-title="${esc(v.title)}">Preview</button>
+          <button type="button" class="btn btn-ghost btn-xs" data-preview-kind="video" data-preview-id="${esc(v.id)}" data-preview-size="${esc(v.sizeBytes || 0)}" data-preview-status="${esc(v.status || "published")}" data-preview-url="${esc(v.url)}" data-preview-title="${esc(v.title)}">Preview</button>
           <button type="button" class="btn btn-ghost btn-xs" data-edit-video="${esc(v.id)}">Edit</button>
           <button type="button" class="btn btn-ghost btn-xs" data-replace-video="${esc(v.id)}">Replace</button>
           <button type="button" class="btn btn-ghost btn-xs" data-move-video="${esc(v.id)}" data-dir="-1" ${idx === 0 ? "disabled" : ""}>↑</button>
@@ -1546,11 +1546,85 @@
   let activeManualUploadController = null;
   let manualUploadInFlight = false;
 
-  $("#videoFileInput").onchange = e => {
+  function hasBrowserPlayableContainerHeader(buf, name) {
+    if (!buf || buf.length < 4) return false;
+    const lower = String(name || "").toLowerCase();
+    if (lower.endsWith(".webm")) {
+      return buf[0] === 0x1a && buf[1] === 0x45 && buf[2] === 0xdf && buf[3] === 0xa3;
+    }
+    let ascii = "";
+    for (let i = 0; i < Math.min(buf.length, 32); i++) ascii += String.fromCharCode(buf[i]);
+    return /(ftyp|moov|mdat|free|wide|skip|pnot)/.test(ascii);
+  }
+
+  async function inspectVideoFileReadability(file) {
+    if (!file || !file.size) {
+      return { validContainer: false, codecWarning: "Selected video file is empty (0 bytes)." };
+    }
+    let validContainer = true;
+    if (typeof file.slice === "function" && typeof file.slice(0, 32).arrayBuffer === "function") {
+      try {
+        const ab = await file.slice(0, 32).arrayBuffer();
+        validContainer = hasBrowserPlayableContainerHeader(new Uint8Array(ab), file.name);
+      } catch {}
+    }
+    if (!validContainer) {
+      return {
+        validContainer: false,
+        codecWarning: "This file does not appear to be a valid MP4 (H.264/AAC) or WebM video container."
+      };
+    }
+    if (typeof URL === "undefined" || typeof URL.createObjectURL !== "function" || typeof document.createElement !== "function" || (typeof Blob !== "undefined" && !(file instanceof Blob))) {
+      return { validContainer: true, codecWarning: "" };
+    }
+    return await new Promise(resolve => {
+      const probe = document.createElement("video");
+      if (!probe || typeof probe.addEventListener !== "function") {
+        return resolve({ validContainer: true, codecWarning: "" });
+      }
+      let objUrl = "";
+      try {
+        objUrl = URL.createObjectURL(file);
+      } catch {
+        return resolve({ validContainer: true, codecWarning: "" });
+      }
+      let settled = false;
+      const done = res => {
+        if (settled) return;
+        settled = true;
+        try { URL.revokeObjectURL(objUrl); } catch {}
+        try { probe.removeAttribute("src"); if (typeof probe.load === "function") probe.load(); } catch {}
+        resolve(res);
+      };
+      const timer = setTimeout(() => done({ validContainer: true, codecWarning: "" }), 2500);
+      probe.preload = "metadata";
+      probe.muted = true;
+      probe.addEventListener("loadedmetadata", () => {
+        clearTimeout(timer);
+        if (probe.videoWidth === 0) {
+          done({ validContainer: true, codecWarning: "Warning: Browser could not decode a video track (audio-only or unsupported codec such as HEVC/H.265). Re-encoding as H.264 MP4 is recommended." });
+        } else {
+          done({ validContainer: true, durationSec: probe.duration, codecWarning: "" });
+        }
+      });
+      probe.addEventListener("error", () => {
+        clearTimeout(timer);
+        done({ validContainer: true, codecWarning: "Warning: Your browser could not decode this video format/codec. Re-encode as standard H.264/AAC MP4 for reliable student playback." });
+      });
+      probe.src = objUrl;
+    });
+  }
+
+  $("#videoFileInput").onchange = async e => {
     const f = e.target.files && e.target.files[0];
     const hint = $("#videoSizeHint");
     hint.className = "field-hint";
     if (!f) { hint.textContent = ""; return; }
+    if (f.size === 0) {
+      hint.className = "field-hint is-danger";
+      hint.textContent = "Selected file is 0 bytes. Please choose a valid video file.";
+      return;
+    }
     const isVercelMode = Boolean(appState.capabilities && appState.capabilities.isVercel);
     const maxBytes = getVideoUploadMaxBytes();
     if (f.size > maxBytes) {
@@ -1568,6 +1642,16 @@
     }
     if (!$("#videoTitleInput").value.trim()) {
       $("#videoTitleInput").value = f.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ");
+    }
+    const probeRes = await inspectVideoFileReadability(f);
+    if (!probeRes.validContainer) {
+      hint.className = "field-hint is-danger";
+      hint.textContent = probeRes.codecWarning;
+    } else if (probeRes.codecWarning) {
+      hint.className = "field-hint is-warn";
+      hint.textContent = `${hint.textContent} · ${probeRes.codecWarning}`;
+    } else if (Number.isFinite(probeRes.durationSec) && probeRes.durationSec > 0) {
+      hint.textContent = `${hint.textContent} · Duration: ${fmtDuration(Math.round(probeRes.durationSec))}`;
     }
   };
 
@@ -1622,6 +1706,10 @@
       } else {
         const file = $("#videoFileInput").files && $("#videoFileInput").files[0];
         if (!file) return toast("Select a video file to upload.", "err");
+        if (file.size <= 0) return toast("Selected video file is empty (0 bytes).", "err");
+        const preCheck = await inspectVideoFileReadability(file);
+        if (!preCheck.validContainer) return toast(preCheck.codecWarning || "Invalid video container format.", "err");
+        if (preCheck.codecWarning) toast(preCheck.codecWarning, "info");
         const maxBytes = getVideoUploadMaxBytes();
         if (file.size > maxBytes) {
           return toast(`Video exceeds the ${formatBytes(maxBytes)} upload limit. Use External Storage URL.`, "err");
@@ -3207,17 +3295,87 @@
     }
 
     if (kind === "video") {
+      const vidId = pv.dataset.previewId || "";
+      const vidSize = Number(pv.dataset.previewSize || 0);
+      const vidStatus = pv.dataset.previewStatus || "";
       const gd = resolved.match(/^https?:\/\/drive\.google\.com\/file\/d\/([^/?#]+)/i);
       const yt = resolved.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([A-Za-z0-9_-]{6,})/i);
       let playerHtml;
+      let isNative = false;
       if (gd) {
         playerHtml = `<iframe class="preview-iframe" src="https://drive.google.com/file/d/${esc(gd[1])}/preview" allowfullscreen></iframe>`;
       } else if (yt) {
         playerHtml = `<iframe class="preview-iframe" src="https://www.youtube.com/embed/${esc(yt[1])}" allowfullscreen></iframe>`;
       } else {
-        playerHtml = `<video class="preview-video" src="${esc(resolved)}" controls autoplay playsinline></video>`;
+        isNative = true;
+        playerHtml = `<video id="adminPreviewVideo" class="preview-video" src="${esc(resolved)}" controls autoplay playsinline preload="metadata"></video>`;
       }
-      openModal(`Video Preview: ${title}`, `${playerHtml}<p class="muted-text" style="margin-top:10px">Path: <code>${esc(url)}</code></p>`);
+      const sizeStr = vidSize > 0 ? formatBytes(vidSize) : "Unknown size";
+      openModal(`Video Preview: ${title}`, `
+        ${playerHtml}
+        <div id="adminPreviewMeta" class="muted-text" style="margin-top:10px">
+          ${isNative ? "Loading video metadata &amp; duration…" : `Size: ${esc(sizeStr)}`}
+        </div>
+        <div id="adminPreviewWarn" class="alert-box alert-danger" style="margin-top:8px" hidden></div>
+        <div class="form-actions" style="margin-top:10px">
+          <button type="button" class="btn btn-ghost btn-sm" id="verifyPlaybackBtn">Verify Storage &amp; Student Proxy</button>
+        </div>
+        <div id="verifyPlaybackResult" class="muted-text" style="margin-top:6px"></div>
+        <p class="muted-text" style="margin-top:8px">Path: <code>${esc(url)}</code></p>
+      `);
+      if (isNative) {
+        const pvEl = $("#adminPreviewVideo");
+        const metaEl = $("#adminPreviewMeta");
+        const warnEl = $("#adminPreviewWarn");
+        if (pvEl && typeof pvEl.addEventListener === "function") {
+          pvEl.addEventListener("loadedmetadata", () => {
+            const dur = Number.isFinite(pvEl.duration) && pvEl.duration > 0 ? fmtDuration(Math.round(pvEl.duration)) : "Unknown duration";
+            if (metaEl) metaEl.textContent = `Duration: ${dur} · File Size: ${sizeStr}`;
+          });
+          pvEl.addEventListener("error", async () => {
+            let reason = "Unable to retrieve or play this video. It may be an unsupported codec or unavailable in Private Blob storage.";
+            if (isManagedBlob) {
+              try {
+                const pr = await fetch(resolved, { method: "HEAD", credentials: "same-origin" });
+                if (!pr.ok) {
+                  const prGet = await fetch(resolved, { method: "GET", headers: { Range: "bytes=0-0" }, credentials: "same-origin" });
+                  const j = await prGet.json().catch(() => null);
+                  if (j && j.error) reason = j.error;
+                }
+              } catch {}
+            }
+            if (metaEl) metaEl.textContent = `File Size: ${sizeStr}`;
+            if (warnEl) {
+              warnEl.textContent = reason;
+              warnEl.hidden = false;
+            }
+          });
+        }
+      }
+      const vBtn = $("#verifyPlaybackBtn");
+      const vRes = $("#verifyPlaybackResult");
+      if (vBtn && vRes) {
+        vBtn.onclick = async () => {
+          vBtn.disabled = true;
+          vRes.textContent = "Checking storage access & Range streaming…";
+          try {
+            const chk = await api("/api/videos/verify-playback", {
+              method: "POST",
+              body: { videoId: vidId, url, status: vidStatus }
+            });
+            if (chk.ok) {
+              const proxyTxt = chk.studentProxyOk === true ? " · Live Student /api/media Proxy OK" : "";
+              vRes.innerHTML = `<span class="tag tag-pub">Verified Playable</span> Size: ${esc(formatBytes(chk.sizeBytes || vidSize))} · MIME: ${esc(chk.contentType || "video/mp4")}${esc(proxyTxt)}`;
+            } else {
+              vRes.innerHTML = `<span class="tag tag-draft">Verification Failed</span> ${esc(chk.error || "Video could not be retrieved.")}`;
+            }
+          } catch (err) {
+            vRes.innerHTML = `<span class="tag tag-draft">Verification Error</span> ${esc(err.message)}`;
+          } finally {
+            vBtn.disabled = false;
+          }
+        };
+      }
     }
   });
 

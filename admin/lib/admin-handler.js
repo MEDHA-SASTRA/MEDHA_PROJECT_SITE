@@ -611,6 +611,29 @@ function isUrlSafe(u) {
 }
 
 const ALLOWED_VIDEO_LANGUAGES = new Set(["en", "ta"]);
+function inferMediaMime(fileUrl, upstreamType = "") {
+  const raw = String(upstreamType || "").split(";")[0].trim().toLowerCase();
+  if (raw && raw !== "application/octet-stream" && raw !== "binary/octet-stream") {
+    return upstreamType;
+  }
+  const clean = String(fileUrl || "").split("?")[0].toLowerCase();
+  if (clean.endsWith(".pdf")) return "application/pdf";
+  if (clean.endsWith(".webm")) return "video/webm";
+  if (clean.endsWith(".mov")) return "video/quicktime";
+  if (clean.endsWith(".m4v")) return "video/x-m4v";
+  return "video/mp4";
+}
+
+function hasValidVideoSignature(buf, ext) {
+  if (!Buffer.isBuffer(buf) || buf.length < 4) return false;
+  if (ext === ".webm") {
+    return buf[0] === 0x1a && buf[1] === 0x45 && buf[2] === 0xdf && buf[3] === 0xa3;
+  }
+  // ISO BMFF / MP4 / MOV / M4V box markers within first 32 bytes
+  const head = buf.subarray(0, Math.min(buf.length, 32)).toString("latin1");
+  return /(ftyp|moov|mdat|free|wide|skip|pnot)/.test(head);
+}
+
 function parseVideoLanguageStrict(val, defaultVal = "en") {
   if (val === undefined || val === null || String(val).trim() === "") {
     return { ok: true, value: defaultVal };
@@ -772,6 +795,15 @@ function streamRawUploadToFile(req, destPath, { maxBytes, allowedExts, requirePd
           cleanup();
           req.resume();
           reject(Object.assign(new Error("Invalid PDF file signature."), { statusCode: 400 }));
+          return;
+        }
+      } else if (!requirePdfHeader && allowedExts.includes(".mp4") && !firstChunkChecked) {
+        firstChunkChecked = true;
+        if (!hasValidVideoSignature(chunk, ext)) {
+          aborted = true;
+          cleanup();
+          req.resume();
+          reject(Object.assign(new Error("Invalid video file container. Please upload a valid browser-compatible MP4 (H.264/AAC) or WebM video."), { statusCode: 400 }));
           return;
         }
       }
@@ -1592,7 +1624,7 @@ async function handleApi(req, res, parsedUrl) {
       return sendJson(res, 403, { error: "Only managed video and manual Blob URLs can be previewed." });
     }
     try {
-      const upstream = await analyticsStore.blobFetch("get", {
+      let upstream = await analyticsStore.blobFetch("get", {
         url: targetUrl,
         useCache: false,
         raw: true,
@@ -1602,9 +1634,29 @@ async function handleApi(req, res, parsedUrl) {
       if (!upstream) {
         return sendJson(res, 404, { error: "Private media blob not found." });
       }
+      if (method === "HEAD" && upstream.status && (upstream.status === 405 || upstream.status === 400 || upstream.status === 501)) {
+        const meta = await analyticsStore.blobFetch("head", { url: targetUrl });
+        if (meta) {
+          res.statusCode = 200;
+          res.setHeader("Content-Type", inferMediaMime(targetUrl, meta.contentType));
+          res.setHeader("Content-Length", String(meta.size || 0));
+          res.setHeader("Accept-Ranges", "bytes");
+          res.setHeader("Cache-Control", "private, no-store");
+          return res.end();
+        }
+      }
       if (upstream.headers && typeof upstream.headers.get === "function") {
         res.statusCode = upstream.status || 200;
-        for (const h of ["content-type", "content-length", "content-range", "accept-ranges"]) {
+        if (res.statusCode === 416) {
+          const cr = upstream.headers.get("content-range");
+          if (cr) res.setHeader("Content-Range", cr);
+          res.setHeader("Accept-Ranges", "bytes");
+          res.setHeader("Cache-Control", "private, no-store");
+          return res.end();
+        }
+        res.setHeader("Content-Type", inferMediaMime(targetUrl, upstream.headers.get("content-type")));
+        res.setHeader("Accept-Ranges", upstream.headers.get("accept-ranges") || "bytes");
+        for (const h of ["content-length", "content-range"]) {
           const val = upstream.headers.get(h);
           if (val) res.setHeader(h, val);
         }
@@ -1614,6 +1666,10 @@ async function handleApi(req, res, parsedUrl) {
         return await new Promise((resolve, reject) => {
           const stream = Readable.fromWeb(upstream.body);
           stream.on("error", reject);
+          res.once("close", () => {
+            try { stream.destroy(); } catch {}
+            resolve();
+          });
           res.once("finish", resolve);
           stream.pipe(res);
         });
@@ -1623,13 +1679,19 @@ async function handleApi(req, res, parsedUrl) {
         ? (upstream.body || upstream)
         : Buffer.from(typeof upstream === "string" ? upstream : JSON.stringify(upstream));
       res.statusCode = 200;
-      res.setHeader("Content-Type", upstream.contentType || (targetUrl.toLowerCase().endsWith(".pdf") ? "application/pdf" : "video/mp4"));
+      res.setHeader("Content-Type", inferMediaMime(targetUrl, upstream.contentType));
       res.setHeader("Content-Length", String(buf.length));
       res.setHeader("Accept-Ranges", "bytes");
       res.setHeader("Cache-Control", "private, no-store");
       if (method === "HEAD") return res.end();
       return res.end(buf);
     } catch (err) {
+      if (err && (err.code === "blob_store_blocked" || err.status === 403)) {
+        return sendJson(res, 503, {
+          error: "Private Vercel Blob store is blocked or suspended (quota/plan restriction). Unblock or upgrade the store in Vercel Storage.",
+          code: "blob_store_blocked"
+        });
+      }
       return sendJson(res, 502, { error: err.message || "Failed to preview private media blob." });
     }
   }
@@ -1871,6 +1933,32 @@ async function handleApi(req, res, parsedUrl) {
     if (!cleanUrl || !isUrlSafe(cleanUrl)) return sendJson(res, 400, { error: "Valid uploaded video URL required." });
     const cleanTitle = String(title || "").trim() || "Video";
 
+    let verifiedSizeBytes = Number(sizeBytes) || 0;
+    const blobCfg = analyticsStore.getBlobConfig();
+    if (blobCfg.enabled && !customCloudDraftStore && isManagedPrivateBlobUrl(cleanUrl)) {
+      try {
+        const meta = await analyticsStore.blobFetch("head", { url: cleanUrl });
+        if (!meta) {
+          return sendJson(res, 400, { error: "Uploaded video was not found in Private Blob storage. Please retry the upload." });
+        }
+        const remoteSize = Number(meta.size || 0);
+        if (remoteSize <= 0) {
+          return sendJson(res, 400, { error: "Uploaded video in storage is empty (0 bytes)." });
+        }
+        if (verifiedSizeBytes > 0 && Math.abs(remoteSize - verifiedSizeBytes) > 4096) {
+          return sendJson(res, 400, { error: `Upload size mismatch (expected ${verifiedSizeBytes} bytes, stored ${remoteSize} bytes). Please retry.` });
+        }
+        verifiedSizeBytes = remoteSize;
+      } catch (err) {
+        if (err && (err.code === "blob_store_blocked" || err.status === 403)) {
+          return sendJson(res, 503, { error: "Private Blob storage is currently blocked/suspended. Please resolve storage access before registering videos.", code: "blob_store_blocked" });
+        }
+        return sendJson(res, 502, { error: `Unable to verify uploaded Blob asset: ${(err && err.message) || "storage check failed"}` });
+      }
+    } else if (verifiedSizeBytes <= 0 && !replaceVideoId) {
+      return sendJson(res, 400, { error: "Uploaded video file size must be greater than 0 bytes." });
+    }
+
     const data = await loadContentAsync();
     const ch = data.chapters.find(x => x.id === chapterId);
     if (!ch) return sendJson(res, 404, { error: "Target chapter not found." });
@@ -1888,7 +1976,7 @@ async function handleApi(req, res, parsedUrl) {
       existing.language = language !== undefined ? langRes.value : (existing.language === "ta" ? "ta" : "en");
       existing.url = cleanUrl;
       existing.storage = "blob";
-      existing.sizeBytes = Number(sizeBytes) || 0;
+      existing.sizeBytes = verifiedSizeBytes;
       existing.status = itemStatus;
       existing.uploadedAt = new Date().toISOString();
       savedVideo = existing;
@@ -1904,7 +1992,7 @@ async function handleApi(req, res, parsedUrl) {
         language: langRes.value,
         url: cleanUrl,
         storage: "blob",
-        sizeBytes: Number(sizeBytes) || 0,
+        sizeBytes: verifiedSizeBytes,
         order: nextOrder,
         status: itemStatus,
         uploadedAt: new Date().toISOString()
@@ -2134,6 +2222,164 @@ async function handleApi(req, res, parsedUrl) {
     await saveContentAsync(data);
     if (removed.url && cleanVideoRefCount(data, removed.url) === 0) await tryDeleteManagedAssetAsync(VIDEOS_ROOT, removed.url);
     return sendJson(res, 200, { ok: true, content: data, stats: computeStats(data) });
+  }
+
+  /* ---- Video Playback Verification & Recoverable Metadata Repair ---- */
+  if (pathname === "/api/videos/verify-playback" && method === "POST") {
+    const body = await readJsonBody(req);
+    const data = await loadContentAsync();
+    let targetVid = null;
+    if (body.videoId) {
+      for (const ch of (data.chapters || [])) {
+        for (const lv of ["low", "medium", "high"]) {
+          const found = ((ch.levels && ch.levels[lv]) || []).find(v => v.id === body.videoId);
+          if (found) { targetVid = found; break; }
+        }
+        if (targetVid) break;
+      }
+    }
+    const vidUrl = String((targetVid && targetVid.url) || body.url || "").trim();
+    const vidStatus = (targetVid && targetVid.status) || body.status || "draft";
+    if (!vidUrl || !isUrlSafe(vidUrl)) {
+      return sendJson(res, 400, { ok: false, error: "Valid video URL or videoId is required." });
+    }
+
+    const result = {
+      ok: false,
+      url: vidUrl,
+      status: vidStatus,
+      storageOk: false,
+      rangeOk: false,
+      studentProxyOk: null,
+      sizeBytes: Number((targetVid && targetVid.sizeBytes) || 0),
+      contentType: "",
+      error: null
+    };
+
+    if (isManagedPrivateBlobUrl(vidUrl)) {
+      try {
+        const meta = await analyticsStore.blobFetch("head", { url: vidUrl });
+        if (!meta) {
+          result.error = "Video file not found in Private Blob storage.";
+          return sendJson(res, 200, result);
+        }
+        result.sizeBytes = Number(meta.size || result.sizeBytes || 0);
+        result.contentType = inferMediaMime(vidUrl, meta.contentType);
+        result.storageOk = result.sizeBytes > 0;
+
+        const rangeRes = await analyticsStore.blobFetch("get", {
+          url: vidUrl,
+          raw: true,
+          useCache: false,
+          range: "bytes=0-63"
+        });
+        if (rangeRes && (rangeRes.status === 206 || rangeRes.status === 200 || Buffer.isBuffer(rangeRes) || rangeRes.body)) {
+          result.rangeOk = true;
+        }
+      } catch (err) {
+        result.error = (err && (err.code === "blob_store_blocked" || err.status === 403))
+          ? "Private Blob store is currently blocked or suspended on Vercel (HTTP 403)."
+          : ((err && err.message) || "Failed to verify Private Blob video.");
+        return sendJson(res, 200, result);
+      }
+
+      const cfg = await getSafeDeployConfigAsync();
+      if (vidStatus === "published" && cfg.liveUrl) {
+        try {
+          const p = new URL(vidUrl).pathname.replace(/^\/+/, "");
+          const proxyUrl = `${cfg.liveUrl}/api/media?path=${encodeURIComponent(decodeURIComponent(p))}`;
+          const pr = await fetch(proxyUrl, { method: "GET", headers: { Range: "bytes=0-63" } });
+          const prType = String(pr.headers.get("content-type") || "");
+          if ((pr.status === 206 || pr.status === 200) && !prType.includes("json")) {
+            result.studentProxyOk = true;
+          } else {
+            result.studentProxyOk = false;
+            const errBody = await pr.json().catch(() => null);
+            result.error = (errBody && errBody.error) || `Student proxy returned HTTP ${pr.status}.`;
+          }
+        } catch (err) {
+          result.studentProxyOk = false;
+          result.error = `Student proxy check failed: ${(err && err.message) || "network error"}`;
+        }
+      }
+      result.ok = result.storageOk && result.rangeOk && (result.studentProxyOk !== false);
+      return sendJson(res, 200, result);
+    }
+
+    if (/^https?:\/\//i.test(vidUrl)) {
+      result.storageOk = true;
+      result.ok = true;
+      result.note = "External video URL configured.";
+      return sendJson(res, 200, result);
+    }
+
+    const relClean = vidUrl.replace(/^\/+/, "");
+    const abs = safeResolveInside(PROJECT_ROOT, relClean);
+    if (abs && fs.existsSync(abs)) {
+      const st = fs.statSync(abs);
+      result.sizeBytes = st.size;
+      result.contentType = inferMediaMime(relClean);
+      result.storageOk = st.size > 0;
+      result.rangeOk = st.size > 0;
+      result.ok = st.size > 0;
+    } else {
+      result.error = "Local project video file was not found on disk.";
+    }
+    return sendJson(res, 200, result);
+  }
+
+  if (pathname === "/api/videos/repair" && method === "POST") {
+    const data = await loadContentAsync();
+    let repairedCount = 0;
+    let checkedCount = 0;
+    const issues = [];
+
+    for (const ch of (data.chapters || [])) {
+      for (const lv of ["low", "medium", "high"]) {
+        for (const v of ((ch.levels && ch.levels[lv]) || [])) {
+          if (!v) continue;
+          checkedCount += 1;
+          let changed = false;
+          if (!v.language || (v.language !== "en" && v.language !== "ta")) {
+            v.language = "en";
+            changed = true;
+          }
+          const rawUrl = String(v.url || "").trim();
+          if (rawUrl.startsWith("/api/media?") || rawUrl.startsWith("api/media?")) {
+            try {
+              const u = new URL(rawUrl.startsWith("/") ? `https://medha.local${rawUrl}` : `https://medha.local/${rawUrl}`);
+              const mp = u.searchParams.get("path");
+              const blobCfg = analyticsStore.getBlobConfig();
+              if (mp && blobCfg.storeId) {
+                const decodedP = decodeURIComponent(mp).replace(/^\/+/, "");
+                v.url = `https://${blobCfg.storeId}.private.blob.vercel-storage.com/${decodedP.split("/").map(encodeURIComponent).join("/")}`;
+                v.storage = "blob";
+                changed = true;
+              }
+            } catch {}
+          } else if (/\.blob\.vercel-storage\.com\//i.test(rawUrl)) {
+            if (v.storage !== "blob") { v.storage = "blob"; changed = true; }
+          } else if (/^https?:\/\//i.test(rawUrl)) {
+            if (v.storage !== "external") { v.storage = "external"; changed = true; }
+          } else {
+            if (!v.storage) { v.storage = "local"; changed = true; }
+            const cleanRel = rawUrl.replace(/^\/+/, "");
+            if (cleanRel === "src/Videos/Class_6/Class_6_Video4.mp4" && fs.existsSync(path.join(PROJECT_ROOT, "src/Videos/Class_6/class_6_ Video4.mp4"))) {
+              v.url = "src/Videos/Class_6/class_6_ Video4.mp4";
+              changed = true;
+            } else if (cleanRel && !IS_VERCEL) {
+              const abs = safeResolveInside(PROJECT_ROOT, cleanRel);
+              if (!abs || !fs.existsSync(abs)) {
+                issues.push({ id: v.id, title: v.title, kind: "missing_local_file", url: rawUrl });
+              }
+            }
+          }
+          if (changed) repairedCount += 1;
+        }
+      }
+    }
+    if (repairedCount > 0) await saveContentAsync(data);
+    return sendJson(res, 200, { ok: true, checkedCount, repairedCount, issues, content: data, stats: computeStats(data) });
   }
 
   /* ---- Manual Management ---- */

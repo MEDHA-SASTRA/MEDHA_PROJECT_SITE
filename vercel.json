@@ -1,5 +1,10 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "api/media.js": {
+      "includeFiles": "data/content.json"
+    }
+  },
   "rewrites": [
     {
       "source": "/admin",

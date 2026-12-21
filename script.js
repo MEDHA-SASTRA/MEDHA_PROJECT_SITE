@@ -1275,15 +1275,36 @@ const termLabel = (t, c) => {
 };
 const label = l => classNameOf(l.cls) + (l.term ? " · " + termLabel(l.term, l.cls) : "");
 const levelLabelOf = key => (VIDEO_LEVELS.find(v => v.key === key) || { label: key }).label;
+const decodePathSafe = s => {
+  let cur = String(s || "");
+  for (let i = 0; i < 3; i++) {
+    try {
+      const dec = decodeURIComponent(cur);
+      if (dec === cur) break;
+      cur = dec;
+    } catch {
+      break;
+    }
+  }
+  return cur.replace(/^\/+/, "");
+};
 const cleanPath = p => {
   if (!p || typeof p !== "string") return p;
   let s = (p.startsWith("/src/") || p.startsWith("/manuals/") || p.startsWith("/videos/")) ? p.slice(1) : p;
   if (s === "src/Videos/Class_6/Class_6_Video4.mp4") return "src/Videos/Class_6/class_6_ Video4.mp4";
   if (s === "src/Videos/Class_7_Term1/Class_7_Term1_Video2.mp4") return "src/Videos/Class_7_Term1/Class7_Term1_Video2.mp4";
+  if (s.startsWith("/api/media?") || s.startsWith("api/media?")) {
+    try {
+      const u = new URL(s.startsWith("/") ? `https://medha.local${s}` : `https://medha.local/${s}`);
+      const mp = decodePathSafe(u.searchParams.get("path") || "");
+      return mp ? `/api/media?path=${encodeURIComponent(mp)}` : s;
+    } catch {}
+  }
   if (/\.blob\.vercel-storage\.com\//i.test(s)) {
     try {
       const u = new URL(s);
-      return `/api/media?path=${encodeURIComponent(u.pathname.replace(/^\/+/, ""))}`;
+      const rawP = decodePathSafe(u.pathname);
+      return `/api/media?path=${encodeURIComponent(rawP)}`;
     } catch {}
   }
   return s;
@@ -1566,7 +1587,7 @@ document.addEventListener("keydown", e => {
   if (e.key === "Escape" && dlg.open) dlg.close();
 });
 function renderVideoPlayer(url, title) {
-  const raw = String(url || "").trim();
+  const raw = cleanPath(String(url || "").trim());
   const gdMatch = raw.match(/^https?:\/\/drive\.google\.com\/file\/d\/([^/?#]+)/i);
   if (gdMatch) {
     const embedUrl = `https://drive.google.com/file/d/${gdMatch[1]}/preview`;
@@ -1577,7 +1598,102 @@ function renderVideoPlayer(url, title) {
     const embedUrl = `https://www.youtube.com/embed/${ytMatch[1]}`;
     return `<div class="player"><iframe src="${esc(embedUrl)}" title="${esc(title || "Video Player")}" allow="autoplay; fullscreen; encrypted-media" allowfullscreen></iframe></div>`;
   }
-  return `<div class="player player-video"><video src="${esc(raw)}" controls autoplay playsinline preload="metadata"></video></div>`;
+  return `<div class="player player-video"><video src="${esc(raw)}" controls autoplay playsinline preload="metadata"></video><div class="video-status-overlay" role="status" aria-live="polite"><span class="video-spinner" aria-hidden="true"></span><span class="video-status-text">Loading video...</span></div><div class="video-error-box" hidden><div class="video-error-msg">Unable to load this video. Please try again.</div><button type="button" class="btn sm video-retry-btn" data-retry-video="1">Retry</button></div></div>`;
+}
+function attachVideoUiLifecycle(containerEl, url) {
+  if (!containerEl) return;
+  const videoEl = containerEl.querySelector("video");
+  if (!videoEl || typeof videoEl.addEventListener !== "function") return;
+  const statusWrap = containerEl.querySelector(".video-status-overlay");
+  const statusTxt = containerEl.querySelector(".video-status-text");
+  const errorBox = containerEl.querySelector(".video-error-box");
+  const errorMsg = containerEl.querySelector(".video-error-msg");
+  const retryBtn = containerEl.querySelector("[data-retry-video]");
+  const updateActiveChoiceLabel = txt => {
+    const badge = document.querySelector("#dd .video-choice.active [data-now-playing-status]");
+    if (badge) badge.textContent = txt;
+  };
+  let stallTimer = null;
+  const clearStallTimer = () => { if (stallTimer) { clearTimeout(stallTimer); stallTimer = null; } };
+  const showStatus = text => {
+    if (errorBox) errorBox.hidden = true;
+    if (statusTxt) statusTxt.textContent = text;
+    if (statusWrap) statusWrap.hidden = false;
+  };
+  const hideStatus = () => {
+    clearStallTimer();
+    if (statusWrap) statusWrap.hidden = true;
+  };
+  const showError = msg => {
+    clearStallTimer();
+    if (statusWrap) statusWrap.hidden = true;
+    if (errorMsg) errorMsg.textContent = msg;
+    if (errorBox) errorBox.hidden = false;
+    updateActiveChoiceLabel("Unavailable");
+  };
+
+  videoEl.addEventListener("loadstart", () => {
+    showStatus("Loading video...");
+    updateActiveChoiceLabel("Loading…");
+  });
+  videoEl.addEventListener("loadedmetadata", () => {
+    if (videoEl.readyState >= 2) hideStatus();
+  });
+  videoEl.addEventListener("canplay", () => {
+    hideStatus();
+  });
+  videoEl.addEventListener("playing", () => {
+    hideStatus();
+    if (errorBox) errorBox.hidden = true;
+    updateActiveChoiceLabel("Now Playing ●");
+  });
+  videoEl.addEventListener("waiting", () => {
+    if (!videoEl.paused && !videoEl.ended) showStatus("Buffering video...");
+  });
+  videoEl.addEventListener("stalled", () => {
+    if (errorBox && !errorBox.hidden) return;
+    if (videoEl.networkState === 3) {
+      showError("Unable to load this video. Please try again.");
+      return;
+    }
+    showStatus("Buffering video...");
+    clearStallTimer();
+    stallTimer = setTimeout(() => {
+      if (videoEl.readyState === 0 || videoEl.networkState === 3) {
+        showError("Unable to load this video. Please try again.");
+      }
+    }, 10000);
+  });
+  videoEl.addEventListener("error", async () => {
+    const code = videoEl.error ? Number(videoEl.error.code || 0) : 0;
+    let message = "Unable to load this video. Please try again.";
+    if (code === 3) {
+      message = "This video format is not supported by your browser.";
+    } else if (code === 4 && typeof fetch === "function" && typeof window !== "undefined" && window.location && window.location.protocol !== "file:") {
+      try {
+        const probe = await fetch(url, { method: "HEAD" });
+        if (probe && probe.ok) {
+          message = "This video format is not supported by your browser.";
+        }
+      } catch {}
+    }
+    showError(message);
+  });
+  if (retryBtn) {
+    retryBtn.onclick = () => {
+      showStatus("Loading video...");
+      updateActiveChoiceLabel("Loading…");
+      videoEl.src = cleanPath(url);
+      if (typeof videoEl.load === "function") videoEl.load();
+      if (typeof videoEl.play === "function") {
+        const p = videoEl.play();
+        if (p && typeof p.catch === "function") p.catch(() => {});
+      }
+    };
+  }
+  if (typeof videoEl.load === "function") {
+    try { videoEl.load(); } catch {}
+  }
 }
 function renderLanguageTabsHtml(idx, levelKey, activeLang, enCount, taCount) {
   const counts = { en: enCount, ta: taCount };
@@ -1658,11 +1774,8 @@ function playChapterVideo(lessonIdx, videoIdx, levelKey = "low", langOverride = 
   const tabsHtml = renderLanguageTabsHtml(lessonIdx, levelKey, activeLang, enVids.length, taVids.length);
   $("#dt").textContent = `${label(l)} · Chapter ${l.no}: ${l.title} — ${lvName} · ${langInfo.label} — ${current.title}`;
   $("#dm").innerHTML = renderVideoPlayer(current.url, current.title);
+  const mountedVideo = $("#dm").querySelector("video");
   if (!dlg.open) dlg.showModal();
-  if (window.MEDHA_TRACKER) {
-    window.MEDHA_TRACKER.trackVideoClick(l, levelKey, current);
-    window.MEDHA_TRACKER.attachVideoWatch($("#dm").querySelector("video"), l, levelKey, current);
-  }
   $("#dd").innerHTML = `
     ${tabsHtml}
     <p style="margin:0 0 10px;color:var(--muted);font-size:.88rem">Available ${esc(lvName)} ${esc(langInfo.displayLabel)} videos for this chapter:</p>
@@ -1670,11 +1783,16 @@ function playChapterVideo(lessonIdx, videoIdx, levelKey = "low", langOverride = 
       ${vids.map((v, i) => `
         <button type="button" class="btn sm video-choice${i === videoIdx ? " active" : ""}" data-play-lesson="${lessonIdx}" data-play-level="${esc(levelKey)}" data-play-lang="${activeLang}" data-play-video="${i}" style="text-align:left;display:flex;align-items:center;justify-content:space-between;cursor:pointer">
           <span>${i === videoIdx ? "▶" : "▷"} ${esc(v.title)}</span>
-          <span style="font-size:.82rem;font-weight:${i === videoIdx ? "800" : "600"};opacity:.9">${i === videoIdx ? "Now Playing ●" : "Switch Video"}</span>
+          <span ${i === videoIdx ? 'data-now-playing-status="1"' : ""} style="font-size:.82rem;font-weight:${i === videoIdx ? "800" : "600"};opacity:.9">${i === videoIdx ? (mountedVideo ? "Loading…" : "Now Playing ●") : "Switch Video"}</span>
         </button>
       `).join("")}
     </div>
   `;
+  attachVideoUiLifecycle($("#dm"), current.url);
+  if (window.MEDHA_TRACKER) {
+    window.MEDHA_TRACKER.trackVideoClick(l, levelKey, current);
+    window.MEDHA_TRACKER.attachVideoWatch(mountedVideo, l, levelKey, current);
+  }
 }
 function renderManualDialog(heading, list) {
   $("#dt").textContent = heading;

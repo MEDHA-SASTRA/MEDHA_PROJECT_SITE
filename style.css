@@ -759,9 +759,83 @@ dialog::backdrop {
 }
 
 .player.player-video {
+    position: relative;
     padding: 0;
     border-radius: 12px;
     overflow: hidden
+}
+
+.video-status-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 16px;
+    background: rgba(11, 13, 34, .64);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 700;
+    pointer-events: none;
+    transition: opacity .18s ease;
+    z-index: 2
+}
+
+.video-status-overlay[hidden] {
+    display: none
+}
+
+.video-spinner {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 3px solid rgba(255, 255, 255, .28);
+    border-top-color: #fff;
+    animation: medhaVideoSpin .75s linear infinite
+}
+
+@keyframes medhaVideoSpin {
+    to { transform: rotate(360deg) }
+}
+
+.video-error-box {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 20px;
+    background: rgba(15, 18, 42, .92);
+    color: #fff;
+    text-align: center;
+    z-index: 3
+}
+
+.video-error-box[hidden] {
+    display: none
+}
+
+.video-error-msg {
+    font-size: 15px;
+    font-weight: 700;
+    max-width: 420px;
+    line-height: 1.45
+}
+
+.video-retry-btn {
+    background: var(--blue);
+    color: #fff;
+    border: 1px solid rgba(255, 255, 255, .24)
+}
+
+.video-retry-btn:hover,
+.video-retry-btn:focus-visible {
+    background: #3645b8;
+    color: #fff
 }
 
 .player video {
