@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-21T12:50:09.072Z",
-  "publishedAt": "2026-12-21T12:50:09.072Z",
+  "updatedAt": "2026-12-21T13:08:24.275Z",
+  "publishedAt": "2026-12-21T13:08:24.275Z",
   "hasUnpublishedChanges": false,
   "classes": [
     {
@@ -114,17 +114,6 @@
       "added": "2026-12-12",
       "levels": {
         "low": [
-          {
-            "id": "vid-mxmwq00j-7a2ec8",
-            "title": "Numbers",
-            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class_6_video1_mxmwprer.mp4",
-            "storage": "blob",
-            "sizeBytes": 12722046,
-            "order": 1,
-            "status": "published",
-            "uploadedAt": "2026-12-14T06:44:03.859Z",
-            "language": "en"
-          },
           {
             "id": "vid-mxx8dptm-38e08d",
             "title": "Large Numbers, Place Value and Commas",
@@ -841,39 +830,45 @@
           {
             "id": "vid-mxvy4ok1-397051",
             "title": "Integers On The Number Line",
-            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class-6-term-3-integer-level-1_mxvy4c4z.mp4",
-            "storage": "blob",
+            "url": "src/Videos/Class_6/Term_3/Chapter_2/Low/en/class-6-term-3-integer-level-1.mp4",
+            "storage": "local",
             "sizeBytes": 12546300,
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-20T14:33:24.049Z",
-            "language": "en"
+            "uploadedAt": "2026-12-21T12:59:00.930Z",
+            "language": "en",
+            "migratedFromBlob": true,
+            "sha256": "3fcb9c0bae35215c73a9311d89381df0e5dac8d7bb9bfe1b8394b643dbf6c35f"
           }
         ],
         "medium": [
           {
             "id": "vid-mxvylgqz-b9d41e",
             "title": "Comparing and Ordering integers",
-            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class-6-term-3-integer-level-2_mxvykpmj.mp4",
-            "storage": "blob",
+            "url": "src/Videos/Class_6/Term_3/Chapter_2/Medium/en/class-6-term-3-integer-level-2.mp4",
+            "storage": "local",
             "sizeBytes": 10627776,
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-20T14:46:27.083Z",
-            "language": "en"
+            "uploadedAt": "2026-12-21T12:58:11.167Z",
+            "language": "en",
+            "migratedFromBlob": true,
+            "sha256": "e87811b647e6d732292662cc85f678a81cf908fb059caaa7d5efbcf01bc1e737"
           }
         ],
         "high": [
           {
             "id": "vid-mxvyp82a-12f9d3",
             "title": "Integers On The Number Line and a Thermometer",
-            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class-6-term-3-integer-level-3_mxvyotk3.mp4",
-            "storage": "blob",
+            "url": "src/Videos/Class_6/Term_3/Chapter_2/High/en/class-6-term-3-integer-level-3.mp4",
+            "storage": "local",
             "sizeBytes": 10644256,
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-20T14:49:22.450Z",
-            "language": "en"
+            "uploadedAt": "2026-12-21T13:00:06.739Z",
+            "language": "en",
+            "migratedFromBlob": true,
+            "sha256": "c436a7ee80aa71b11465405cb32126b82e6c090add955bf3accbfb38ec76467b"
           }
         ]
       }
@@ -913,39 +908,45 @@
           {
             "id": "vid-mxvyths1-5c9342",
             "title": "Lines of Symmetry",
-            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class-6-term-3-symmetry-level-1_mxvyt53w.mp4",
-            "storage": "blob",
+            "url": "src/Videos/Class_6/Term_3/Chapter_4/Low/en/class-6-term-3-symmetry-level-1.mp4",
+            "storage": "local",
             "sizeBytes": 10958992,
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-20T14:52:41.665Z",
-            "language": "en"
+            "uploadedAt": "2026-12-21T13:05:20.673Z",
+            "language": "en",
+            "migratedFromBlob": true,
+            "sha256": "779e77d117772be0ef96a9cdf55d69d6e3a18b2f2fecf01eca0e8ca7158b1673"
           }
         ],
         "medium": [
           {
             "id": "vid-mxvyv03j-74cc39",
             "title": "Symmetry",
-            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class-6-term-3-symmetry-level-2_mxvyuc3j.mp4",
-            "storage": "blob",
+            "url": "src/Videos/Class_6/Term_3/Chapter_4/Medium/en/class-6-term-3-symmetry-level-2.mp4",
+            "storage": "local",
             "sizeBytes": 21151948,
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-20T14:53:52.063Z",
-            "language": "en"
+            "uploadedAt": "2026-12-21T13:04:07.160Z",
+            "language": "en",
+            "migratedFromBlob": true,
+            "sha256": "6ade1f71eadecb737af2ebcccc4b7fa715892b848cabcb0e109f5efa80853562"
           }
         ],
         "high": [
           {
             "id": "vid-mxvywehu-045ed9",
             "title": "Translation in Patterns",
-            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class-6-term-3-symmetry-level-3_mxvyvwhh.mp4",
-            "storage": "blob",
+            "url": "src/Videos/Class_6/Term_3/Chapter_4/High/en/class-6-term-3-symmetry-level-3.mp4",
+            "storage": "local",
             "sizeBytes": 10733414,
             "order": 1,
             "status": "published",
-            "uploadedAt": "2026-12-20T14:54:57.378Z",
-            "language": "en"
+            "uploadedAt": "2026-12-21T13:06:17.959Z",
+            "language": "en",
+            "migratedFromBlob": true,
+            "sha256": "ffc3c275328a74c8a267a24f74909f62e6fed499d70eee2ef99bbe61d802114d"
           }
         ]
       }
@@ -1939,6 +1940,13 @@
     ]
   },
   "publishLog": [
+    {
+      "id": "pub-mxxaj87n-5668e4",
+      "publishedAt": "2026-12-21T13:08:24.275Z",
+      "summary": "the balance video uploaded",
+      "gitCommitted": true,
+      "gitPushed": true
+    },
     {
       "id": "pub-mxx9vr5c-0df0d2",
       "publishedAt": "2026-12-21T12:50:09.072Z",
