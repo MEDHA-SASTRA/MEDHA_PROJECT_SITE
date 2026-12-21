@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-21T13:08:26.489Z",
-  "publishedAt": "2026-12-21T13:08:26.489Z",
+  "updatedAt": "2026-12-21T13:08:34.796Z",
+  "publishedAt": "2026-12-21T13:08:34.796Z",
   "hasUnpublishedChanges": false,
   "classes": [
     {
@@ -1941,15 +1941,22 @@
   },
   "publishLog": [
     {
-      "id": "pub-mxxaj9x5-8584c7",
-      "publishedAt": "2026-12-21T13:08:26.489Z",
+      "id": "pub-mxxajgbw-5cc848",
+      "publishedAt": "2026-12-21T13:08:34.796Z",
       "summary": "the balance video uploaded",
       "gitCommitted": true,
       "gitPushed": true
     },
     {
-      "id": "pub-mxxaj87n-5668e4",
-      "publishedAt": "2026-12-21T13:08:24.275Z",
+      "id": "pub-mxxajbex-b29263",
+      "publishedAt": "2026-12-21T13:08:28.425Z",
+      "summary": "the balance video uploaded",
+      "gitCommitted": true,
+      "gitPushed": true
+    },
+    {
+      "id": "pub-mxxaj906-9551b3",
+      "publishedAt": "2026-12-21T13:08:25.302Z",
       "summary": "the balance video uploaded",
       "gitCommitted": true,
       "gitPushed": true
