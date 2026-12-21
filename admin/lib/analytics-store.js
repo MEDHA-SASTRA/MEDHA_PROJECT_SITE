@@ -358,12 +358,20 @@ async function blobFetch(op, opts = {}) {
     }
 
     if (op === "list") {
-      return await sdk.list({
-        token: cfg.token,
-        prefix: opts.prefix || "",
-        limit: Number(opts.limit || 1000),
-        cursor: opts.cursor || undefined
-      });
+      try {
+        return await sdk.list({
+          token: cfg.token,
+          prefix: opts.prefix || "",
+          limit: Number(opts.limit || 1000),
+          cursor: opts.cursor || undefined
+        });
+      } catch (err) {
+        const msg = (err && err.message) || "";
+        if (/\b403\b|blocked|suspend|forbidden|quota/i.test(msg)) {
+          throw Object.assign(new Error(msg), { status: 403, code: "blob_store_blocked" });
+        }
+        throw err;
+      }
     }
 
     if (op === "head") {
@@ -473,7 +481,13 @@ async function blobFetch(op, opts = {}) {
     });
     const json = await res.json().catch(() => ({}));
     if (!res.ok) {
-      throw new Error((json && json.error && json.error.message) || `Vercel Blob list failed (${res.status})`);
+      const msg = (json && json.error && json.error.message) || `Vercel Blob list failed (${res.status})`;
+      const err = new Error(msg);
+      if (res.status === 403) {
+        err.status = 403;
+        err.code = "blob_store_blocked";
+      }
+      throw err;
     }
     return json;
   }

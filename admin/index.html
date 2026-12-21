@@ -209,9 +209,12 @@
               <button type="button" class="level-tab" data-level="high">High Level</button>
             </div>
 
+            <div id="migrationSummaryPanel" class="migration-banner"></div>
+
             <div class="split-grid">
               <div class="sub-card">
                 <h4 id="videoFormHeading">Add Video</h4>
+                <div id="replaceContextInfo" class="alert-box alert-info" style="margin-bottom:10px" hidden></div>
                 <form id="videoUploadForm" class="stack-form">
                   <input type="hidden" id="replaceVideoId" value="">
                   <div class="field">
@@ -228,8 +231,8 @@
                   <div class="field">
                     <label>Source Type</label>
                     <div class="radio-row">
-                      <label class="radio-opt"><input type="radio" name="videoSourceMode" value="file" checked> Local Upload (<code>src/Videos/...</code>)</label>
-                      <label class="radio-opt"><input type="radio" name="videoSourceMode" value="external"> External Storage URL (&gt;95 MB / Drive / Cloud)</label>
+                      <label class="radio-opt"><input type="radio" name="videoSourceMode" value="file" checked> GitHub Repository Upload (<code>src/Videos/...</code>)</label>
+                      <label class="radio-opt"><input type="radio" name="videoSourceMode" value="external"> External Storage URL (&gt;95 MiB / Drive / Cloud)</label>
                     </div>
                   </div>
                   <div class="field" id="videoFileWrap">
@@ -267,14 +270,23 @@
                   <h4 id="videoListHeading">Videos in Selected Level</h4>
                   <span id="videoFolderHint" class="code-chip"></span>
                 </div>
-                <div class="lang-filter-tabs" id="videoLangFilterTabs" role="tablist" aria-label="Filter videos by language">
-                  <button type="button" class="lang-filter-tab active" data-vid-lang="all">All (0)</button>
-                  <button type="button" class="lang-filter-tab" data-vid-lang="en">English (0)</button>
-                  <button type="button" class="lang-filter-tab" data-vid-lang="ta">தமிழ் (0)</button>
+                <div class="filter-toolbar" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:10px">
+                  <div class="lang-filter-tabs" id="videoLangFilterTabs" role="tablist" aria-label="Filter videos by language" style="margin-bottom:0">
+                    <button type="button" class="lang-filter-tab active" data-vid-lang="all">All (0)</button>
+                    <button type="button" class="lang-filter-tab" data-vid-lang="en">English (0)</button>
+                    <button type="button" class="lang-filter-tab" data-vid-lang="ta">தமிழ் (0)</button>
+                  </div>
+                  <select id="videoStorageFilter" class="select-input" aria-label="Filter videos by storage">
+                    <option value="all">All Videos</option>
+                    <option value="github">GitHub Videos</option>
+                    <option value="blob">Legacy Blob Videos</option>
+                  </select>
                 </div>
                 <div id="videoItemsList" class="stack-list"></div>
               </div>
             </div>
+
+            <div id="batchReplacePanel" class="sub-card" style="margin-top:18px" hidden></div>
           </div>
         </section>
 
@@ -315,7 +327,7 @@
                     <select id="manualChapterInput" class="select-input"></select>
                   </div>
                   <div class="field">
-                    <label for="manualFileInput">PDF File (.pdf)</label>
+                    <label for="manualFileInput" id="manualFileLabel">PDF File (.pdf — direct chunked GitHub storage, max 95 MB, warn > 50 MB)</label>
                     <input id="manualFileInput" type="file" accept=".pdf,application/pdf">
                   </div>
                   <div id="manualProgressWrap" class="upload-status-box" hidden>

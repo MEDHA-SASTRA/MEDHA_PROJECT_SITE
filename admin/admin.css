@@ -500,6 +500,54 @@ tr:hover td { background: #fafbff; }
 .lang-filter-tab.active { background: var(--blue); border-color: var(--blue); color: #fff; }
 .tag-lang-en { background: #e8f1ff; color: #194596; border: 1px solid #c9ddff; }
 .tag-lang-ta { background: #f3e8ff; color: #5b21b6; border: 1px solid #dfd0ff; }
+.tag-storage-github { background: #e6f7ed; color: #137333; border: 1px solid #b6e4c7; }
+.tag-storage-blob { background: #fff3e0; color: #b45309; border: 1px solid #fcd39d; }
+.tag-storage-pending { background: #eef2ff; color: #3730a3; border: 1px solid #c7d2fe; }
+.tag-storage-uploading { background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; }
+.tag-storage-failed { background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca; }
+
+.migration-banner {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  background: var(--surface-alt);
+}
+.migration-banner-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.migration-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  font-size: 0.86rem;
+}
+.batch-queue-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.batch-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.batch-row-info { flex: 1 1 260px; min-width: 0; }
+.batch-row-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
 /* Progress bar */
 .progress-wrap { display: flex; align-items: center; gap: 10px; }

@@ -41,7 +41,18 @@
     draftItems: [],
     mediaCheck: { warnings: [], blockers: [] },
     publishStatus: null,
-    capabilities: { isVercel: false, directBlobUpload: false, githubApiPublishing: false },
+    capabilities: {
+      isVercel: false,
+      directBlobUpload: false,
+      chunkedGithubUpload: false,
+      stagingRepoConfigured: false,
+      githubApiPublishing: false,
+      chunkSizeBytes: 2 * 1024 * 1024,
+      githubWarnLimitBytes: GITHUB_WARN_LIMIT,
+      githubHardLimitBytes: GITHUB_SAFE_LIMIT
+    },
+    uploadStates: {},
+    batchReplace: { open: false, files: {}, rowStatus: {}, running: false, cancelled: false },
     filters: {
       termClass: null,
       chapterClass: null,
@@ -51,6 +62,7 @@
       videoChapterId: "",
       videoLevel: "low",
       videoLanguage: "all",
+      videoStorage: "all",
       manualFilterClass: "all"
     },
     analytics: {
@@ -759,7 +771,7 @@
               <td class="muted-text">${esc(item.meta)}</td>
               <td>${statusTag(item.status)}</td>
               <td class="muted-text">${esc(formatDate(item.uploadedAt))}</td>
-              <td><button type="button" class="btn btn-ghost btn-xs" data-preview-kind="${item.kind}" data-preview-url="${esc(item.url)}" data-preview-title="${esc(item.title)}">Preview</button></td>
+              <td><button type="button" class="btn btn-ghost btn-xs" data-preview-kind="${item.kind}" data-preview-status="${esc(item.status || "published")}" data-preview-url="${esc(item.url)}" data-preview-title="${esc(item.title)}">Preview</button></td>
             </tr>
           `).join("")}
         </tbody>
@@ -1349,7 +1361,158 @@
   });
 
   /* ---- 5. Video Management ---- */
+  function isLegacyBlobUrl(url) {
+    return /\.blob\.vercel-storage\.com\//i.test(String(url || ""));
+  }
+
+  function classifyVideoStorage(v) {
+    const up = appState.uploadStates && appState.uploadStates[v.id];
+    if (up && up.state === "uploading") {
+      return { key: "uploading", label: `Uploading${Number.isFinite(up.pct) ? ` ${up.pct}%` : "…"}`, cls: "tag-storage-uploading" };
+    }
+    if (up && up.state === "failed") {
+      return { key: "failed", label: "Upload Failed", cls: "tag-storage-failed" };
+    }
+    if (v.pendingReplacement && v.pendingReplacement.targetRelPath) {
+      return { key: "pending", label: "Replacement Pending", cls: "tag-storage-pending" };
+    }
+    if (isLegacyBlobUrl(v.url) || v.storage === "blob") {
+      return { key: "blob", label: "Legacy Blob", cls: "tag-storage-blob" };
+    }
+    if (v.storage === "external" || /^https?:\/\//i.test(String(v.url || ""))) {
+      return { key: "external", label: "External URL", cls: "tag-info" };
+    }
+    return { key: "github", label: "GitHub", cls: "tag-storage-github" };
+  }
+
+  function getLegacyBlobVideosList() {
+    const data = appState.content || { chapters: [] };
+    const out = [];
+    for (const ch of (data.chapters || [])) {
+      for (const lv of ["low", "medium", "high"]) {
+        const list = (ch.levels && ch.levels[lv]) || [];
+        for (const v of list) {
+          if (v && (isLegacyBlobUrl(v.url) || v.storage === "blob")) {
+            out.push({ chapter: ch, level: lv, video: v });
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  function getMigrationSummaryData() {
+    if (appState.stats && appState.stats.migration) {
+      return appState.stats.migration;
+    }
+    let migratedCount = 0;
+    let remainingBlobCount = 0;
+    let pendingReplacementCount = 0;
+    let githubVideoCount = 0;
+    for (const ch of ((appState.content && appState.content.chapters) || [])) {
+      for (const lv of ["low", "medium", "high"]) {
+        for (const v of ((ch.levels && ch.levels[lv]) || [])) {
+          if (!v) continue;
+          if (isLegacyBlobUrl(v.url)) {
+            remainingBlobCount += 1;
+            if (v.pendingReplacement) pendingReplacementCount += 1;
+          } else {
+            if (!/^https?:\/\//i.test(String(v.url || ""))) githubVideoCount += 1;
+            const historicalC6 = Number(ch.cls) === 6 && /^vid-/.test(String(v.id || "")) && /^src\/Videos\/Class_6\/Term_/i.test(String(v.url || ""));
+            if (v.migratedFromBlob === true || historicalC6) migratedCount += 1;
+          }
+        }
+      }
+    }
+    const originalBlobCount = migratedCount + remainingBlobCount;
+    const completionPct = originalBlobCount > 0 ? Number(((migratedCount / originalBlobCount) * 100).toFixed(2)) : 100;
+    return { originalBlobCount, migratedCount, remainingBlobCount, pendingReplacementCount, githubVideoCount, completionPct };
+  }
+
+  function renderMigrationSummary() {
+    const panel = $("#migrationSummaryPanel");
+    if (!panel || !appState.content) return;
+    const m = getMigrationSummaryData();
+    const caps = appState.capabilities || {};
+    const pct = Math.max(0, Math.min(100, Number(m.completionPct || 0)));
+    const stagingNote = (caps.isVercel && !caps.stagingRepoConfigured)
+      ? `<div class="alert-box alert-danger" style="margin-top:10px"><strong>Action Required on Vercel:</strong> Set <code>GITHUB_STAGING_REPO</code> (a separate private GitHub repository) in Vercel Admin environment variables to enable browser chunked uploads.</div>`
+      : "";
+    panel.innerHTML = `
+      <div class="migration-banner-head">
+        <div>
+          <strong>GitHub Video Migration Progress</strong>
+          <div class="muted-text" style="margin-top:2px">
+            Original Blob videos: <strong>${esc(m.originalBlobCount)}</strong> ·
+            Migrated to GitHub: <strong>${esc(m.migratedCount)}</strong> ·
+            Remaining legacy Blob: <strong>${esc(m.remainingBlobCount)}</strong>
+            ${m.pendingReplacementCount > 0 ? ` · <span class="tag tag-storage-pending">${esc(m.pendingReplacementCount)} Staged for Publish</span>` : ""} ·
+            Completion: <strong>${esc(pct.toFixed(2))}%</strong>
+          </div>
+        </div>
+        <div class="row-actions">
+          ${m.remainingBlobCount > 0 ? `<button type="button" class="btn btn-primary btn-sm" id="toggleBatchReplaceBtn">${appState.batchReplace.open ? "Hide Batch Replacement Queue" : `Batch Replace ${m.remainingBlobCount} Legacy Videos`}</button>` : `<span class="tag tag-storage-github">All Videos on GitHub ✓</span>`}
+        </div>
+      </div>
+      <div class="migration-bar-track" aria-label="Migration completion">
+        <div class="migration-bar-fill" style="width:${pct}%"></div>
+      </div>
+      ${stagingNote}
+    `;
+    const btn = $("#toggleBatchReplaceBtn");
+    if (btn) {
+      btn.onclick = () => {
+        appState.batchReplace.open = !appState.batchReplace.open;
+        renderBatchReplacePanel();
+        renderMigrationSummary();
+        if (appState.batchReplace.open) {
+          const bp = $("#batchReplacePanel");
+          if (bp) bp.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
+      };
+    }
+  }
+
+  function syncReplaceContextBanner(videoId) {
+    const box = $("#replaceContextInfo");
+    if (!box) return;
+    if (!videoId || !appState.content) {
+      box.hidden = true;
+      box.innerHTML = "";
+      return;
+    }
+    let found = null;
+    for (const ch of (appState.content.chapters || [])) {
+      for (const lv of ["low", "medium", "high"]) {
+        const v = ((ch.levels && ch.levels[lv]) || []).find(x => x.id === videoId);
+        if (v) { found = { ch, lv, v }; break; }
+      }
+      if (found) break;
+    }
+    if (!found) {
+      box.hidden = true;
+      return;
+    }
+    const lvLbl = found.lv === "low" ? "Low Level" : found.lv === "medium" ? "Medium Level" : "High Level";
+    const langLbl = found.v.language === "ta" ? "தமிழ் (Tamil)" : "English";
+    const termLbl = found.ch.termKey && found.ch.termKey !== "full" && ![8, 9].includes(Number(found.ch.cls))
+      ? `Term ${found.ch.termKey}`
+      : "Full Syllabus";
+    box.hidden = false;
+    box.innerHTML = `
+      <strong>Replacing Video File (Preserving Metadata &amp; Analytics ID)</strong>
+      <div style="margin-top:4px;font-size:.86rem">
+        <strong>Title:</strong> ${esc(found.v.title)} ·
+        <strong>Class ${esc(found.ch.cls)}</strong> · ${esc(termLbl)} ·
+        Ch ${esc(found.ch.no)}: ${esc(found.ch.title)} ·
+        ${esc(lvLbl)} · <strong>${esc(langLbl)}</strong>
+      </div>
+      <div class="muted-text" style="margin-top:2px;font-size:.8rem">ID: <code>${esc(found.v.id)}</code> · Existing order, title, language &amp; analytics history remain intact.</div>
+    `;
+  }
+
   function renderVideosView() {
+    renderMigrationSummary();
     populateClassOptions($("#videoClassSelect"), appState.filters.videoClass);
     const cls = Number($("#videoClassSelect").value);
     appState.filters.videoClass = cls;
@@ -1377,21 +1540,27 @@
 
     const lv = appState.filters.videoLevel;
     const lvLabel = lv === "low" ? "Low Level" : lv === "medium" ? "Medium Level" : "High Level";
+    const lvFolder = lv === "low" ? "Low" : lv === "medium" ? "Medium" : "High";
     $("#videoListHeading").textContent = selectedCh ? `${lvLabel} Videos · Ch ${selectedCh.no}: ${selectedCh.title}` : "Select a chapter";
 
     if (selectedCh) {
-      const termFolder = selectedCh.termKey ? (selectedCh.termKey === "full" ? "Full_Syllabus" : `Term_${selectedCh.termKey}`) : "Direct";
-      $("#videoFolderHint").textContent = `src/Videos/Class_${selectedCh.cls}/${termFolder}/Chapter_${selectedCh.no}/`;
+      const hasTerm = selectedCh.termKey && selectedCh.termKey !== "full" && ![8, 9].includes(Number(selectedCh.cls));
+      const termSeg = hasTerm ? `Term_${selectedCh.termKey}/` : "";
+      const langSel = ($("#videoLangInput") && $("#videoLangInput").value === "ta") ? "ta" : "en";
+      $("#videoFolderHint").textContent = `src/Videos/Class_${selectedCh.cls}/${termSeg}Chapter_${selectedCh.no}/${lvFolder}/${langSel}/`;
     } else {
       $("#videoFolderHint").textContent = "";
     }
 
     const fileLabel = $("#videoFileLabel");
     if (fileLabel) {
-      fileLabel.textContent = (appState.capabilities && appState.capabilities.isVercel)
-        ? `Select Video File (.mp4, .webm, .mov, .m4v — up to ${formatBytes(getVideoUploadMaxBytes())} via Private Cloud Storage)`
-        : "Select Video File (.mp4, .webm, .mov, .m4v — max 95 MB for GitHub)";
+      fileLabel.textContent = shouldUseChunkedGithubUpload()
+        ? "Select Video File (.mp4, .webm, .mov, .m4v — direct chunked GitHub storage, max 95 MB, warn > 50 MB)"
+        : `Select Video File (.mp4, .webm, .mov, .m4v — up to ${formatBytes(getVideoUploadMaxBytes())} via Private Cloud Storage)`;
     }
+
+    const storageFilterSel = $("#videoStorageFilter");
+    if (storageFilterSel) storageFilterSel.value = appState.filters.videoStorage || "all";
 
     const allLevelVideos = selectedCh ? ((selectedCh.levels && selectedCh.levels[lv]) || []).slice().sort(byOrder) : [];
     const enCount = allLevelVideos.filter(v => (v.language || "en") !== "ta").length;
@@ -1409,36 +1578,53 @@
       });
     }
 
-    const videos = langFilter === "all"
+    let videos = langFilter === "all"
       ? allLevelVideos
       : allLevelVideos.filter(v => ((v.language === "ta") ? "ta" : "en") === langFilter);
 
-    if (!videos.length) {
-      const emptyLangNote = langFilter === "en" ? "English " : langFilter === "ta" ? "Tamil (தமிழ்) " : "";
-      $("#videoItemsList").innerHTML = `<div class="empty-state">No ${emptyLangNote}${esc(lvLabel)} videos added for this chapter yet.</div>`;
-      return;
+    const stFilter = appState.filters.videoStorage || "all";
+    if (stFilter === "blob") {
+      videos = videos.filter(v => isLegacyBlobUrl(v.url) || v.storage === "blob");
+    } else if (stFilter === "github") {
+      videos = videos.filter(v => !isLegacyBlobUrl(v.url) && v.storage !== "blob" && v.storage !== "external");
     }
 
-    $("#videoItemsList").innerHTML = videos.map((v, idx) => {
-      const isTa = v.language === "ta";
-      const langBadge = `<span class="tag ${isTa ? "tag-lang-ta" : "tag-lang-en"}">${isTa ? "தமிழ்" : "English"}</span>`;
-      return `
-      <div class="item-card">
-        <div class="item-card-main">
-          <strong>${idx + 1}. ${esc(v.title)} ${langBadge} ${statusTag(v.status)} <span class="tag tag-info">${v.storage === "blob" ? "Private Cloud" : v.storage === "external" ? "External URL" : "Local Repo"}</span></strong>
-          <div class="item-card-meta">${esc(v.url)}${v.sizeBytes ? ` (${formatBytes(v.sizeBytes)})` : ""}</div>
+    if (!videos.length) {
+      const emptyLangNote = langFilter === "en" ? "English " : langFilter === "ta" ? "Tamil (தமிழ்) " : "";
+      const emptyStNote = stFilter === "blob" ? "Legacy Blob " : stFilter === "github" ? "GitHub " : "";
+      $("#videoItemsList").innerHTML = `<div class="empty-state">No ${emptyStNote}${emptyLangNote}${esc(lvLabel)} videos found for this filter.</div>`;
+    } else {
+      $("#videoItemsList").innerHTML = videos.map((v, idx) => {
+        const isTa = v.language === "ta";
+        const langBadge = `<span class="tag ${isTa ? "tag-lang-ta" : "tag-lang-en"}">${isTa ? "தமிழ்" : "English"}</span>`;
+        const stInfo = classifyVideoStorage(v);
+        const pendingNote = v.pendingReplacement && v.pendingReplacement.targetRelPath
+          ? ` <span class="muted-text">→ Staged GitHub: <code>${esc(v.pendingReplacement.targetRelPath)}</code> (${formatBytes(v.pendingReplacement.sizeBytes || 0)})</span>`
+          : "";
+        const pvUrl = (v.pendingReplacement && v.pendingReplacement.targetRelPath) ? v.pendingReplacement.targetRelPath : v.url;
+        const pvSize = (v.pendingReplacement && v.pendingReplacement.sizeBytes) ? v.pendingReplacement.sizeBytes : (v.sizeBytes || 0);
+        const isStaged = Boolean(v.pendingReplacement || v.stagedMedia);
+        return `
+        <div class="item-card">
+          <div class="item-card-main">
+            <strong>${idx + 1}. ${esc(v.title)} ${langBadge} ${statusTag(v.status)} <span class="tag ${esc(stInfo.cls)}">${esc(stInfo.label)}</span></strong>
+            <div class="item-card-meta">${esc(v.url)}${v.sizeBytes ? ` (${formatBytes(v.sizeBytes)})` : ""}${pendingNote}</div>
+          </div>
+          <div class="row-actions">
+            <button type="button" class="btn btn-ghost btn-xs" data-preview-kind="video" data-preview-id="${esc(v.id)}" data-preview-size="${esc(pvSize)}" data-preview-status="${esc(v.status || "published")}" data-preview-staged="${isStaged ? "1" : ""}" data-preview-url="${esc(pvUrl)}" data-preview-title="${esc(v.title)}">Preview</button>
+            <button type="button" class="btn btn-ghost btn-xs" data-edit-video="${esc(v.id)}">Edit</button>
+            <button type="button" class="btn btn-ghost btn-xs" data-replace-video="${esc(v.id)}">Replace Video File</button>
+            <button type="button" class="btn btn-ghost btn-xs" data-move-video="${esc(v.id)}" data-dir="-1" ${idx === 0 ? "disabled" : ""}>↑</button>
+            <button type="button" class="btn btn-ghost btn-xs" data-move-video="${esc(v.id)}" data-dir="1" ${idx === videos.length - 1 ? "disabled" : ""}>↓</button>
+            <button type="button" class="btn btn-danger btn-xs" data-del-video="${esc(v.id)}">Delete</button>
+          </div>
         </div>
-        <div class="row-actions">
-          <button type="button" class="btn btn-ghost btn-xs" data-preview-kind="video" data-preview-id="${esc(v.id)}" data-preview-size="${esc(v.sizeBytes || 0)}" data-preview-status="${esc(v.status || "published")}" data-preview-url="${esc(v.url)}" data-preview-title="${esc(v.title)}">Preview</button>
-          <button type="button" class="btn btn-ghost btn-xs" data-edit-video="${esc(v.id)}">Edit</button>
-          <button type="button" class="btn btn-ghost btn-xs" data-replace-video="${esc(v.id)}">Replace</button>
-          <button type="button" class="btn btn-ghost btn-xs" data-move-video="${esc(v.id)}" data-dir="-1" ${idx === 0 ? "disabled" : ""}>↑</button>
-          <button type="button" class="btn btn-ghost btn-xs" data-move-video="${esc(v.id)}" data-dir="1" ${idx === videos.length - 1 ? "disabled" : ""}>↓</button>
-          <button type="button" class="btn btn-danger btn-xs" data-del-video="${esc(v.id)}">Delete</button>
-        </div>
-      </div>
-    `;
-    }).join("");
+      `;
+      }).join("");
+    }
+
+    syncReplaceContextBanner($("#replaceVideoId") ? $("#replaceVideoId").value : "");
+    renderBatchReplacePanel();
   }
 
   $("#videoClassSelect").onchange = e => {
@@ -1480,11 +1666,384 @@
   }
   document.querySelectorAll('input[name="videoSourceMode"]').forEach(r => r.onchange = syncVideoSourceMode);
 
+  const vidStorageFilter = $("#videoStorageFilter");
+  if (vidStorageFilter) {
+    vidStorageFilter.onchange = e => {
+      appState.filters.videoStorage = e.target.value || "all";
+      renderVideosView();
+    };
+  }
+  const vidLangInput = $("#videoLangInput");
+  if (vidLangInput) {
+    vidLangInput.onchange = () => renderVideosView();
+  }
+
+  function renderBatchReplacePanel() {
+    const panel = $("#batchReplacePanel");
+    if (!panel) return;
+    if (!appState.batchReplace.open) {
+      panel.hidden = true;
+      return;
+    }
+    const items = getLegacyBlobVideosList();
+    if (!items.length) {
+      panel.hidden = true;
+      return;
+    }
+    panel.hidden = false;
+    const filesMap = appState.batchReplace.files || {};
+    const statusMap = appState.batchReplace.rowStatus || {};
+    const selectedEntries = items.filter(({ video }) => Boolean(filesMap[video.id]));
+    const pendingCount = items.filter(({ video }) => Boolean(video.pendingReplacement)).length;
+    const doneCount = Object.values(statusMap).filter(s => s && s.state === "done").length;
+    const failedCount = Object.values(statusMap).filter(s => s && s.state === "failed").length;
+
+    panel.innerHTML = `
+      <div class="panel-head" style="margin-bottom:10px">
+        <div>
+          <h4>Batch Replace Legacy Blob Videos (${esc(items.length)} remaining)</h4>
+          <p class="muted-text">Attach original MP4 files beside multiple Blob videos, upload them reliably in 2 MiB verified chunks, preview any staged file, then click Publish once.</p>
+        </div>
+        <div class="row-actions">
+          ${pendingCount > 0 ? `<button type="button" class="btn btn-primary btn-sm" id="batchGoPublishBtn">Publish ${esc(pendingCount)} Staged Replacement${pendingCount === 1 ? "" : "s"} →</button>` : ""}
+        </div>
+      </div>
+      <div class="stack-list">
+        ${items.map(({ chapter, level, video }) => {
+          const stInfo = classifyVideoStorage(video);
+          const f = filesMap[video.id];
+          const rs = statusMap[video.id] || {};
+          const warnBytes = Number((appState.capabilities && appState.capabilities.githubWarnLimitBytes) || GITHUB_WARN_LIMIT);
+          const hardBytes = Number((appState.capabilities && appState.capabilities.githubHardLimitBytes) || GITHUB_SAFE_LIMIT);
+          const sizeFlag = f
+            ? (f.size > hardBytes
+              ? `<span class="tag tag-storage-failed">Exceeds 95 MB limit (${formatBytes(f.size)})</span>`
+              : f.size > warnBytes
+                ? `<span class="tag tag-storage-pending">Large file warning (${formatBytes(f.size)})</span>`
+                : `<span class="tag tag-info">${formatBytes(f.size)}</span>`)
+            : "";
+          const progHtml = rs.state === "uploading"
+            ? `<div class="progress-wrap" style="margin-top:6px"><div class="progress-track"><div class="progress-fill" style="width:${Number(rs.pct || 0)}%"></div></div><span class="muted-text">${Number(rs.pct || 0)}%</span></div>`
+            : rs.state === "failed"
+              ? `<div class="muted-text" style="color:var(--danger);margin-top:4px">${esc(rs.error || "Upload failed")}</div>`
+              : "";
+          return `
+            <div class="batch-row">
+              <div class="batch-row-info">
+                <strong>${esc(video.title)} <span class="tag ${video.language === "ta" ? "tag-lang-ta" : "tag-lang-en"}">${video.language === "ta" ? "தமிழ்" : "English"}</span> <span class="tag ${esc(stInfo.cls)}">${esc(stInfo.label)}</span></strong>
+                <div class="item-card-meta">Class ${esc(chapter.cls)}${chapter.termKey && chapter.termKey !== "full" && ![8, 9].includes(Number(chapter.cls)) ? ` · Term ${esc(chapter.termKey)}` : ""} · Ch ${esc(chapter.no)}: ${esc(chapter.title)} · ${esc(level.toUpperCase())} ${sizeFlag}</div>
+                ${video.pendingReplacement ? `<div class="item-card-meta">Staged path: <code>${esc(video.pendingReplacement.targetRelPath)}</code> (${formatBytes(video.pendingReplacement.sizeBytes || 0)})</div>` : ""}
+                ${progHtml}
+              </div>
+              <div class="batch-row-controls">
+                <input type="file" accept=".mp4,.webm,.mov,.m4v,video/*" class="batch-file-input" data-batch-file="${esc(video.id)}" ${appState.batchReplace.running ? "disabled" : ""}>
+                ${video.pendingReplacement ? `<button type="button" class="btn btn-ghost btn-xs" data-preview-kind="video" data-preview-id="${esc(video.id)}" data-preview-staged="1" data-preview-size="${esc(video.pendingReplacement.sizeBytes || 0)}" data-preview-url="${esc(video.pendingReplacement.targetRelPath)}" data-preview-title="${esc(video.title)}">Preview</button>` : ""}
+                ${rs.state === "failed" ? `<button type="button" class="btn btn-ghost btn-xs" data-batch-retry="${esc(video.id)}">Retry</button>` : ""}
+              </div>
+            </div>
+          `;
+        }).join("")}
+      </div>
+      <div class="form-actions" style="margin-top:12px;justify-content:space-between;align-items:center;flex-wrap:wrap">
+        <div class="muted-text" id="batchOverallStatus">
+          Selected: <strong>${esc(selectedEntries.length)}</strong> · Completed: <strong>${esc(doneCount)}</strong> · Failed: <strong>${esc(failedCount)}</strong> · Pending Publish: <strong>${esc(pendingCount)}</strong>
+        </div>
+        <div class="row-actions">
+          <button type="button" class="btn btn-ghost btn-sm" id="batchCancelBtn" ${appState.batchReplace.running ? "" : "hidden"}>Cancel Queue</button>
+          <button type="button" class="btn btn-primary" id="batchRunBtn" ${appState.batchReplace.running || !selectedEntries.length ? "disabled" : ""}>${appState.batchReplace.running ? "Uploading Batch…" : `Upload ${selectedEntries.length} Selected File${selectedEntries.length === 1 ? "" : "s"}`}</button>
+        </div>
+      </div>
+    `;
+
+    panel.querySelectorAll("[data-batch-file]").forEach(inp => {
+      inp.onchange = ev => {
+        const vid = inp.dataset.batchFile;
+        const file = ev.target.files && ev.target.files[0];
+        if (!file) {
+          delete appState.batchReplace.files[vid];
+        } else {
+          appState.batchReplace.files[vid] = file;
+          delete appState.batchReplace.rowStatus[vid];
+        }
+        renderBatchReplacePanel();
+      };
+    });
+
+    panel.querySelectorAll("[data-batch-retry]").forEach(btn => {
+      btn.onclick = () => runBatchReplaceQueue([btn.dataset.batchRetry]);
+    });
+
+    const runBtn = $("#batchRunBtn");
+    if (runBtn) runBtn.onclick = () => runBatchReplaceQueue();
+    const cancelBtn = $("#batchCancelBtn");
+    if (cancelBtn) cancelBtn.onclick = () => {
+      appState.batchReplace.cancelled = true;
+      if (appState.batchReplace.activeController) appState.batchReplace.activeController.cancel();
+    };
+    const goPub = $("#batchGoPublishBtn");
+    if (goPub) goPub.onclick = () => switchView("publish");
+  }
+
+  async function runBatchReplaceQueue(onlyIds = null) {
+    if (appState.batchReplace.running) return;
+    const allBlob = getLegacyBlobVideosList();
+    const queue = allBlob.filter(({ video }) => {
+      if (!appState.batchReplace.files[video.id]) return false;
+      if (onlyIds && !onlyIds.includes(video.id)) return false;
+      return true;
+    });
+    if (!queue.length) return toast("Select at least one MP4 replacement file first.", "err");
+
+    appState.batchReplace.running = true;
+    appState.batchReplace.cancelled = false;
+    const hardBytes = Number((appState.capabilities && appState.capabilities.githubHardLimitBytes) || GITHUB_SAFE_LIMIT);
+
+    for (let idx = 0; idx < queue.length; idx++) {
+      if (appState.batchReplace.cancelled) break;
+      const { chapter, level, video } = queue[idx];
+      const file = appState.batchReplace.files[video.id];
+      if (!file || file.size > hardBytes) {
+        appState.batchReplace.rowStatus[video.id] = { state: "failed", error: "File exceeds GitHub 95 MB limit or missing." };
+        renderBatchReplacePanel();
+        continue;
+      }
+
+      const controller = createUploadCancelController();
+      appState.batchReplace.activeController = controller;
+      appState.batchReplace.rowStatus[video.id] = { state: "uploading", pct: 0 };
+      appState.uploadStates[video.id] = { state: "uploading", pct: 0 };
+      renderBatchReplacePanel();
+
+      try {
+        await uploadChunkedToGithub("video", file, {
+          cls: chapter.cls,
+          termKey: chapter.termKey,
+          chapterId: chapter.id,
+          level,
+          language: video.language === "ta" ? "ta" : "en",
+          title: video.title,
+          replaceVideoId: video.id
+        }, {
+          controller,
+          onProgress: pct => {
+            appState.batchReplace.rowStatus[video.id] = { state: "uploading", pct };
+            appState.uploadStates[video.id] = { state: "uploading", pct };
+            renderBatchReplacePanel();
+          }
+        });
+        delete appState.batchReplace.files[video.id];
+        delete appState.uploadStates[video.id];
+        appState.batchReplace.rowStatus[video.id] = { state: "done", pct: 100 };
+      } catch (err) {
+        const msg = classifyMediaError(err, err.message, "video");
+        appState.batchReplace.rowStatus[video.id] = { state: "failed", error: msg };
+        appState.uploadStates[video.id] = { state: "failed", error: msg };
+        if (err.code === "session_expired" || err.status === 401) break;
+      }
+      renderBatchReplacePanel();
+    }
+
+    appState.batchReplace.running = false;
+    appState.batchReplace.activeController = null;
+    await refreshAll();
+    const failed = Object.values(appState.batchReplace.rowStatus).filter(s => s && s.state === "failed").length;
+    toast(failed ? `Batch upload finished with ${failed} error(s). You can retry failed rows.` : "Batch replacement files staged for publish!", failed ? "err" : "ok");
+  }
+
+  function shouldUseChunkedGithubUpload() {
+    const caps = appState.capabilities || {};
+    if (caps.chunkedGithubUpload) return true;
+    if (caps.isVercel && caps.directBlobUpload) return false;
+    return true;
+  }
+
+  async function computeFileSha256Hex(file) {
+    try {
+      if (!globalThis.crypto || !globalThis.crypto.subtle || !file || typeof file.arrayBuffer !== "function") return "";
+      const buf = await file.arrayBuffer();
+      const digest = await globalThis.crypto.subtle.digest("SHA-256", buf);
+      return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, "0")).join("");
+    } catch {
+      return "";
+    }
+  }
+
+  function sendBinaryChunkXhr(url, chunkBlob, headers, onChunkProgress, controller) {
+    return new Promise((resolve, reject) => {
+      if (controller && controller.cancelled) {
+        const err = new Error("Upload cancelled.");
+        err.code = "upload_cancelled";
+        return reject(err);
+      }
+      const xhr = new XMLHttpRequest();
+      const abortFn = () => { try { xhr.abort(); } catch {} };
+      if (controller) controller.addAbort(abortFn);
+      xhr.open("POST", url);
+      xhr.withCredentials = true;
+      xhr.setRequestHeader("X-Requested-With", "MEDHA-Admin");
+      xhr.setRequestHeader("Content-Type", "application/octet-stream");
+      Object.entries(headers || {}).forEach(([k, v]) => {
+        if (v !== undefined && v !== null) xhr.setRequestHeader(k, String(v));
+      });
+      xhr.upload.onprogress = e => {
+        if (e.lengthComputable && onChunkProgress) onChunkProgress(e.loaded);
+      };
+      xhr.onload = () => {
+        if (controller) controller.removeAbort(abortFn);
+        const parsed = parseXhrJsonSafe(xhr.responseText);
+        if (xhr.status === 401) {
+          showAuthGate(false, true, "Your session has expired. Please log in again.");
+          const err = new Error("Your session has expired. Please log in again.");
+          err.status = 401;
+          err.code = "session_expired";
+          return reject(err);
+        }
+        if (xhr.status >= 200 && xhr.status < 300) resolve(parsed);
+        else {
+          const err = new Error(parsed.error || `Chunk upload failed (${xhr.status})`);
+          err.status = xhr.status;
+          reject(err);
+        }
+      };
+      xhr.onerror = () => {
+        if (controller) controller.removeAbort(abortFn);
+        const err = new Error("Network error during chunk upload.");
+        err.retryable = true;
+        reject(err);
+      };
+      xhr.onabort = () => {
+        if (controller) controller.removeAbort(abortFn);
+        const err = new Error("Upload cancelled.");
+        err.code = "upload_cancelled";
+        reject(err);
+      };
+      xhr.send(chunkBlob);
+    });
+  }
+
+  async function uploadChunkedToGithub(kind, file, meta = {}, { controller = null, onProgress = null } = {}) {
+    if (onProgress) onProgress(0, { loadedBytes: 0, totalBytes: file.size, status: "Computing SHA-256 verification checksum…" });
+    const sha256 = await computeFileSha256Hex(file);
+    if (controller && controller.cancelled) {
+      const err = new Error("Upload cancelled.");
+      err.code = "upload_cancelled";
+      throw err;
+    }
+
+    const defaultChunkSize = Number((appState.capabilities && appState.capabilities.chunkSizeBytes) || (2 * 1024 * 1024));
+    const initRes = await api("/api/media/upload/init", {
+      method: "POST",
+      body: {
+        kind,
+        cls: meta.cls,
+        termKey: meta.termKey ?? null,
+        chapterId: meta.chapterId || "",
+        level: meta.level || "low",
+        language: meta.language || "en",
+        title: meta.title || "",
+        fileName: file.name,
+        totalSize: file.size,
+        chunkSize: defaultChunkSize,
+        sha256,
+        replaceVideoId: meta.replaceVideoId || "",
+        replaceManualId: meta.replaceManualId || ""
+      }
+    });
+
+    const uploadId = initRes.uploadId;
+    const chunkSize = Number(initRes.chunkSize || defaultChunkSize);
+    const totalChunks = Number(initRes.totalChunks || Math.max(1, Math.ceil(file.size / chunkSize)));
+    const doneSet = new Set(Array.isArray(initRes.existingChunks) ? initRes.existingChunks.map(Number) : []);
+
+    let baseLoaded = 0;
+    for (const idx of doneSet) {
+      const s = idx * chunkSize;
+      const e = Math.min(file.size, s + chunkSize);
+      baseLoaded += Math.max(0, e - s);
+    }
+
+    if (onProgress) {
+      const pct0 = file.size > 0 ? Math.min(97, Math.round((baseLoaded / file.size) * 97)) : 0;
+      onProgress(pct0, {
+        loadedBytes: baseLoaded,
+        totalBytes: file.size,
+        status: initRes.resumed && doneSet.size > 0
+          ? `Resuming upload (${doneSet.size}/${totalChunks} chunks verified)…`
+          : `Uploading chunk 1 of ${totalChunks} to GitHub staging…`
+      });
+    }
+
+    for (let idx = 0; idx < totalChunks; idx++) {
+      if (controller && controller.cancelled) {
+        api(`/api/media/upload/${encodeURIComponent(uploadId)}`, { method: "DELETE" }).catch(() => {});
+        const err = new Error("Upload cancelled.");
+        err.code = "upload_cancelled";
+        throw err;
+      }
+      if (doneSet.has(idx)) continue;
+
+      const start = idx * chunkSize;
+      const end = Math.min(file.size, start + chunkSize);
+      const slice = file.slice(start, end);
+      const chunkSha256 = await computeFileSha256Hex(slice);
+
+      let attempt = 0;
+      while (true) {
+        try {
+          await sendBinaryChunkXhr("/api/media/upload/chunk", slice, {
+            "X-Upload-Id": uploadId,
+            "X-Chunk-Index": String(idx),
+            "X-Chunk-Sha256": chunkSha256
+          }, loadedInChunk => {
+            if (onProgress) {
+              const cum = Math.min(file.size, baseLoaded + loadedInChunk);
+              const pct = file.size > 0 ? Math.min(97, Math.round((cum / file.size) * 97)) : 50;
+              onProgress(pct, {
+                loadedBytes: cum,
+                totalBytes: file.size,
+                status: `Uploading chunk ${idx + 1} of ${totalChunks}…`
+              });
+            }
+          }, controller);
+          break;
+        } catch (err) {
+          if (err.code === "upload_cancelled") {
+            api(`/api/media/upload/${encodeURIComponent(uploadId)}`, { method: "DELETE" }).catch(() => {});
+            throw err;
+          }
+          if (err.code === "session_expired" || err.status === 401) throw err;
+          attempt += 1;
+          if (attempt > 2 || (err.status && err.status >= 400 && err.status < 500)) throw err;
+          await new Promise(r => setTimeout(r, 450 * attempt));
+        }
+      }
+
+      doneSet.add(idx);
+      baseLoaded = Math.min(file.size, baseLoaded + (end - start));
+    }
+
+    if (onProgress) {
+      onProgress(98, {
+        loadedBytes: file.size,
+        totalBytes: file.size,
+        status: "Verifying SHA-256 & assembling file in GitHub staging…"
+      });
+    }
+    const finRes = await api("/api/media/upload/finalize", {
+      method: "POST",
+      body: { uploadId }
+    });
+    if (onProgress) {
+      onProgress(100, { loadedBytes: file.size, totalBytes: file.size, status: "Verified & staged for Publish." });
+    }
+    return finRes;
+  }
+
   function getVideoUploadMaxBytes() {
-    if (appState.capabilities && appState.capabilities.isVercel) {
+    if (!shouldUseChunkedGithubUpload() && appState.capabilities && appState.capabilities.isVercel) {
       return Number(appState.capabilities.blobMaxBytes || (250 * 1024 * 1024));
     }
-    return GITHUB_SAFE_LIMIT;
+    return Number((appState.capabilities && appState.capabilities.githubHardLimitBytes) || GITHUB_SAFE_LIMIT);
   }
 
   function uploadWithProgress(url, file, headers, onProgress, controller = null) {
@@ -1625,17 +2184,17 @@
       hint.textContent = "Selected file is 0 bytes. Please choose a valid video file.";
       return;
     }
-    const isVercelMode = Boolean(appState.capabilities && appState.capabilities.isVercel);
+    const isLegacyBlobMode = Boolean(appState.capabilities && appState.capabilities.isVercel && !shouldUseChunkedGithubUpload());
     const maxBytes = getVideoUploadMaxBytes();
     if (f.size > maxBytes) {
       hint.className = "field-hint is-danger";
-      hint.textContent = isVercelMode
+      hint.textContent = isLegacyBlobMode
         ? `${formatBytes(f.size)} exceeds the ${formatBytes(maxBytes)} direct cloud limit. Use "External Storage URL" above instead.`
-        : `${formatBytes(f.size)} exceeds GitHub's 100 MB limit (95 MB cap). Switch to "External Storage URL" above to link Google Drive / cloud storage instead.`;
-    } else if (!isVercelMode && f.size > GITHUB_WARN_LIMIT) {
+        : `${formatBytes(f.size)} exceeds GitHub's 100 MB limit (95 MB cap). Switch to "External Storage URL" above or manually compress before uploading.`;
+    } else if (!isLegacyBlobMode && f.size > GITHUB_WARN_LIMIT) {
       hint.className = "field-hint is-warn";
-      hint.textContent = `${formatBytes(f.size)} — large file (GitHub warns above 50 MB). Consider External Storage URL if repository size grows.`;
-    } else if (isVercelMode && f.size > Number(appState.capabilities.multipartThresholdBytes || 12 * 1024 * 1024)) {
+      hint.textContent = `${formatBytes(f.size)} — large file (GitHub warns above 50 MB). Consider repository size or External Storage URL if needed.`;
+    } else if (isLegacyBlobMode && f.size > Number(appState.capabilities.multipartThresholdBytes || 12 * 1024 * 1024)) {
       hint.textContent = `Ready: ${f.name} (${formatBytes(f.size)}) — multipart upload enabled for reliable transfer.`;
     } else {
       hint.textContent = `Ready: ${f.name} (${formatBytes(f.size)})`;
@@ -1666,6 +2225,7 @@
     $("#videoProgressWrap").hidden = true;
     $("#videoRetryUploadBtn").hidden = true;
     $("#videoCancelUploadBtn").hidden = true;
+    syncReplaceContextBanner("");
     syncVideoSourceMode();
   }
   $("#videoCancelReplaceBtn").onclick = resetVideoReplaceMode;
@@ -1731,7 +2291,39 @@
           if (meta) $("#videoUploadBytesText").textContent = `${formatBytes(meta.loadedBytes)} / ${formatBytes(meta.totalBytes || file.size)}`;
         };
 
-        if (appState.capabilities && appState.capabilities.isVercel) {
+        if (shouldUseChunkedGithubUpload()) {
+          const chObj = (appState.content.chapters || []).find(x => x.id === chapterId);
+          if (replaceVideoId) {
+            appState.uploadStates[replaceVideoId] = { state: "uploading", pct: 0 };
+            renderVideosView();
+          }
+          try {
+            await uploadChunkedToGithub("video", file, {
+              cls: chObj ? chObj.cls : 0,
+              termKey: chObj ? chObj.termKey : null,
+              chapterId,
+              level,
+              language,
+              title,
+              replaceVideoId
+            }, {
+              controller,
+              onProgress: (pct, meta) => {
+                onProgress(pct, meta);
+                if (replaceVideoId) {
+                  appState.uploadStates[replaceVideoId] = { state: "uploading", pct };
+                }
+              }
+            });
+            if (replaceVideoId) delete appState.uploadStates[replaceVideoId];
+          } catch (upErr) {
+            if (replaceVideoId) {
+              appState.uploadStates[replaceVideoId] = { state: upErr.code === "upload_cancelled" ? "" : "failed", error: upErr.message };
+              if (!appState.uploadStates[replaceVideoId].state) delete appState.uploadStates[replaceVideoId];
+            }
+            throw upErr;
+          }
+        } else if (appState.capabilities && appState.capabilities.isVercel) {
           if (!appState.capabilities.directBlobUpload) {
             throw new Error("Storage authentication failed. Contact the administrator.");
           }
@@ -1935,7 +2527,7 @@
             <div class="item-card-meta">${esc(scope)} · <code>${esc(m.url)}</code></div>
           </div>
           <div class="row-actions">
-            <button type="button" class="btn btn-ghost btn-xs" data-preview-kind="manual" data-preview-url="${esc(m.url)}" data-preview-title="${esc(m.title)}">Preview PDF</button>
+            <button type="button" class="btn btn-ghost btn-xs" data-preview-kind="manual" data-preview-id="${esc(m.id)}" data-preview-status="${esc(m.status || "published")}" data-preview-staged="${m.pendingReplacement || m.stagedMedia ? "1" : ""}" data-preview-url="${esc((m.pendingReplacement && m.pendingReplacement.targetRelPath) || m.url)}" data-preview-title="${esc(m.title)}">Preview PDF</button>
             <button type="button" class="btn btn-ghost btn-xs" data-replace-manual="${esc(m.id)}">Replace</button>
             <button type="button" class="btn btn-danger btn-xs" data-del-manual="${esc(m.id)}">Delete</button>
           </div>
@@ -1953,7 +2545,23 @@
 
   $("#manualFileInput").onchange = e => {
     const f = e.target.files && e.target.files[0];
-    if (f && !$("#manualTitleInput").value.trim()) {
+    if (!f) return;
+    if (!/\.pdf$/i.test(f.name)) {
+      toast("Only .pdf documents are supported for manuals.", "err");
+      e.target.value = "";
+      return;
+    }
+    const hardLimit = Number((appState.capabilities && appState.capabilities.githubHardLimitBytes) || GITHUB_SAFE_LIMIT);
+    const warnLimit = Number((appState.capabilities && appState.capabilities.githubWarnLimitBytes) || GITHUB_WARN_LIMIT);
+    if (shouldUseChunkedGithubUpload() && f.size > hardLimit) {
+      toast(`PDF exceeds GitHub's 100 MB limit (${formatBytes(f.size)} > ${formatBytes(hardLimit)} safe limit).`, "err");
+      e.target.value = "";
+      return;
+    }
+    if (shouldUseChunkedGithubUpload() && f.size > warnLimit) {
+      toast(`Large PDF notice (${formatBytes(f.size)} > 50 MB). Upload will proceed in 2 MiB chunks.`, "info");
+    }
+    if (!$("#manualTitleInput").value.trim()) {
       $("#manualTitleInput").value = f.name.replace(/\.pdf$/i, "").replace(/[_-]+/g, " ");
     }
   };
@@ -2018,7 +2626,15 @@
           if (meta) $("#manualUploadBytesText").textContent = `${formatBytes(meta.loadedBytes)} / ${formatBytes(meta.totalBytes || file.size)}`;
         };
 
-        if (appState.capabilities && appState.capabilities.isVercel) {
+        if (shouldUseChunkedGithubUpload()) {
+          await uploadChunkedToGithub("manual", file, {
+            cls: Number(cls),
+            termKey: termKey || null,
+            chapterId: chapterId || null,
+            title,
+            replaceManualId: replaceId
+          }, { controller, onProgress });
+        } else if (appState.capabilities && appState.capabilities.isVercel) {
           if (!appState.capabilities.directBlobUpload) {
             throw new Error("Storage authentication failed. Contact the administrator.");
           }
@@ -2917,6 +3533,12 @@
     const rangeText = ` (${rangeDisplayLabel(report.range, report)})`;
     syncAnalyticsDatePills(report.range || ana.range);
     renderAnalyticsDiagnosticsPanel(analyticsLastDiag, report);
+    if (report.unavailable) {
+      body.hidden = true;
+      $("#analyticsUpdatedText").textContent = `Analytics storage unavailable${rangeText}${storageLabel} · ${tz}`;
+      banner.innerHTML = `<div class="alert-box alert-danger"><strong>Analytics Temporarily Unavailable:</strong> ${esc(report.unavailableReason || report.error || "Private Blob quota exhausted. Analytics storage cannot be read right now.")}</div>`;
+      return;
+    }
     $("#analyticsUpdatedText").textContent = `Last updated: ${formatDate(report.updatedAt)}${rangeText}${storageLabel} · ${tz}`;
 
     const s = report.summary || {};
@@ -3271,18 +3893,38 @@
     });
   }
 
+  /* ---- Sync Replace Context Banner when selecting Replace Video File ---- */
+  $("#videoItemsList").addEventListener("click", e => {
+    const repBtn = e.target.closest("[data-replace-video]");
+    if (repBtn) {
+      setTimeout(() => {
+        syncReplaceContextBanner($("#replaceVideoId") ? $("#replaceVideoId").value : repBtn.dataset.replaceVideo);
+      }, 0);
+    }
+  });
+
   /* ---- Global Preview Handler (Videos & PDFs) ---- */
   document.addEventListener("click", e => {
     const pv = e.target.closest("[data-preview-kind]");
     if (!pv) return;
     const kind = pv.dataset.previewKind;
-    const url = pv.dataset.previewUrl;
+    const url = pv.dataset.previewUrl || "";
     const title = pv.dataset.previewTitle || "Preview";
+    const itemId = pv.dataset.previewId || "";
+    const itemStatus = pv.dataset.previewStatus || "";
+    const isStaged = pv.dataset.previewStaged === "1";
     const base = (appState.capabilities?.isVercel && appState.liveStudentUrl) ? appState.liveStudentUrl.replace(/\/+$/, "") : "";
     const isManagedBlob = /\.blob\.vercel-storage\.com\//i.test(url);
-    const resolved = isManagedBlob
-      ? `/api/blob/preview?url=${encodeURIComponent(url)}`
-      : (url.startsWith("http") ? url : base + "/" + url.replace(/^\/+/, ""));
+    const useGithubPreview = isStaged || (!isManagedBlob && !/^https?:\/\//i.test(url) && itemStatus === "draft");
+    const resolved = useGithubPreview
+      ? (kind === "video" && itemId
+        ? `/api/github/preview?videoId=${encodeURIComponent(itemId)}`
+        : kind === "manual" && itemId
+          ? `/api/github/preview?manualId=${encodeURIComponent(itemId)}`
+          : `/api/github/preview?path=${encodeURIComponent(url)}`)
+      : isManagedBlob
+        ? `/api/blob/preview?url=${encodeURIComponent(url)}`
+        : (url.startsWith("http") ? url : base + "/" + url.replace(/^\/+/, ""));
 
     if (kind === "manual") {
       openModal(`PDF Preview: ${title}`, `
@@ -3397,8 +4039,14 @@
         showAuthGate(Boolean(session.setupRequired), Boolean(session.sessionExpired), session.sessionExpired ? "Your session has expired. Please log in again." : "");
       }
     } catch (err) {
-      showAuthGate(false);
-      toast("Unable to reach Admin Server. Start with: node admin/server.js", "err");
+      if (err && (err.code === "staging_repo_not_configured" || err.code === "staging_repo_same_as_main" || err.code === "staging_repo_must_be_private")) {
+        const panel = $("#migrationSummaryPanel");
+        if (panel) panel.innerHTML = `<div class="alert-box alert-danger"><strong>GitHub Staging Configuration Error:</strong> ${esc(err.message)}</div>`;
+        toast(err.message, "err");
+      } else {
+        showAuthGate(false);
+        toast("Unable to reach Admin Server. Start locally with: npm start --prefix admin (or node admin/local-server.js)", "err");
+      }
     }
   })();
 })();

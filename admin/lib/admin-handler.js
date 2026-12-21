@@ -5,6 +5,7 @@ const path = require("path");
 const crypto = require("crypto");
 const { execFile } = require("child_process");
 const analyticsStore = require("./analytics-store");
+const githubMedia = require("./github-media");
 
 const ADMIN_DIR = path.resolve(__dirname, "..");
 const PROJECT_ROOT = fs.existsSync(path.resolve(ADMIN_DIR, "..", "data"))
@@ -124,14 +125,35 @@ function normalizeContentShape(data) {
   return d;
 }
 
-/* ---- Cloud Draft & Job State Store (Vercel KV / Private Blob / Injected Test) ---- */
+function buildMissingStagingError(stg) {
+  if (stg && stg.sameAsMain) {
+    return Object.assign(
+      new Error("GITHUB_STAGING_REPO cannot be the same repository as GITHUB_REPO. Configure a separate private GitHub repository for staging."),
+      { status: 503, code: "staging_repo_same_as_main" }
+    );
+  }
+  return Object.assign(
+    new Error("Private GitHub Staging Repository (GITHUB_STAGING_REPO) is not configured on Vercel. Set GITHUB_STAGING_REPO and GITHUB_TOKEN in Vercel Admin Environment Variables."),
+    { status: 503, code: "staging_repo_not_configured" }
+  );
+}
+
+/* ---- Cloud Draft & Job State Store (Private GitHub Staging / Vercel KV / Explicit Legacy Opt-In / Injected Test) ---- */
 async function cloudGetJson(key, blobPath) {
   if (customCloudDraftStore) return customCloudDraftStore.get(key) || null;
+  const stg = githubMedia.getStagingRepoConfig();
+  if (stg.enabled) {
+    await githubMedia.assertPrivateStagingRepo(stg);
+    return await githubMedia.readRepoJson(stg, blobPath);
+  }
   const redis = analyticsStore.getRedisConfig();
   if (redis.enabled) {
     const [raw] = await analyticsStore.execRedisPipeline([["GET", key]]);
     if (!raw) return null;
     try { return JSON.parse(raw); } catch { return null; }
+  }
+  if (IS_VERCEL && process.env.MEDHA_ALLOW_LEGACY_BLOB_STAGING !== "1") {
+    throw buildMissingStagingError(stg);
   }
   const blob = analyticsStore.getBlobConfig();
   if (blob.enabled) {
@@ -148,10 +170,19 @@ async function cloudSetJson(key, blobPath, obj) {
     customCloudDraftStore.set(key, JSON.parse(JSON.stringify(obj)));
     return;
   }
+  const stg = githubMedia.getStagingRepoConfig();
+  if (stg.enabled) {
+    await githubMedia.assertPrivateStagingRepo(stg);
+    await githubMedia.commitRepoFile(stg, blobPath, JSON.stringify(obj, null, 2) + "\n", `Update staging state: ${blobPath}`);
+    return;
+  }
   const redis = analyticsStore.getRedisConfig();
   if (redis.enabled) {
     await analyticsStore.execRedisPipeline([["SET", key, JSON.stringify(obj)]]);
     return;
+  }
+  if (IS_VERCEL && process.env.MEDHA_ALLOW_LEGACY_BLOB_STAGING !== "1") {
+    throw buildMissingStagingError(stg);
   }
   const blob = analyticsStore.getBlobConfig();
   if (blob.enabled) {
@@ -165,12 +196,12 @@ async function cloudSetJson(key, blobPath, obj) {
     if (!res.ok) {
       const text = res.text || "";
       if (res.status === 401 || res.status === 403 || /invalid.*token|forbidden|unauthorized/i.test(text)) {
-        const err = new Error("Storage authentication failed. Contact the administrator.");
+        const err = new Error("Storage authentication failed. Configure GITHUB_STAGING_REPO for Blob-independent private staging.");
         err.status = 503;
         throw err;
       }
       if (res.status === 402 || res.status === 413 || /quota|storage limit|too large/i.test(text)) {
-        const err = new Error("Storage quota exceeded.");
+        const err = new Error("Storage quota exceeded. Configure GITHUB_STAGING_REPO for private GitHub staging.");
         err.status = 413;
         throw err;
       }
@@ -178,9 +209,7 @@ async function cloudSetJson(key, blobPath, obj) {
     }
     return;
   }
-  const err = new Error("Persistent storage is not configured on Vercel. Set BLOB_READ_WRITE_TOKEN or UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN.");
-  err.status = 503;
-  throw err;
+  throw buildMissingStagingError(stg);
 }
 
 /* ---- GitHub REST API Helpers ---- */
@@ -569,37 +598,67 @@ function collectDraftItems(data) {
   data.chapters.forEach(ch => {
     if (ch.status === "draft") pending.push({ type: "Chapter", label: `Class ${ch.cls} · Ch ${ch.no}: ${ch.title}` });
     ["low", "medium", "high"].forEach(lv => {
-      ((ch.levels && ch.levels[lv]) || []).filter(v => v.status === "draft").forEach(v => {
-        pending.push({ type: `Video (${lv})`, label: `Class ${ch.cls} · ${ch.title} · ${v.title}` });
+      ((ch.levels && ch.levels[lv]) || []).forEach(v => {
+        if (v.pendingReplacement) {
+          pending.push({ type: `Replacement Pending (${lv})`, label: `Class ${ch.cls} · ${ch.title} · ${v.title} -> ${v.pendingReplacement.targetRelPath}` });
+        } else if (v.status === "draft") {
+          pending.push({ type: `Video (${lv})`, label: `Class ${ch.cls} · ${ch.title} · ${v.title}` });
+        }
       });
     });
   });
-  data.manuals.filter(m => m.status === "draft").forEach(m => pending.push({ type: "Manual PDF", label: `Class ${m.cls} · ${m.title}` }));
+  data.manuals.forEach(m => {
+    if (m.pendingReplacement) {
+      pending.push({ type: "Manual Replacement", label: `Class ${m.cls} · ${m.title} -> ${m.pendingReplacement.targetRelPath}` });
+    } else if (m.status === "draft") {
+      pending.push({ type: "Manual PDF", label: `Class ${m.cls} · ${m.title}` });
+    }
+  });
   return pending;
 }
 
-function scanLargeMediaFiles() {
-  if (IS_VERCEL) return { warnings: [], blockers: [] };
+function scanLargeMediaFiles(dataOverride = null) {
   const warnings = [];
   const blockers = [];
-  const checkFile = absPath => {
-    let st;
-    try { st = fs.statSync(absPath); } catch { return; }
-    if (!st.isFile()) return;
-    const rel = toProjectRel(absPath);
-    if (st.size > GITHUB_SAFE_LIMIT) blockers.push({ path: rel, sizeBytes: st.size });
-    else if (st.size > GITHUB_WARN_LIMIT) warnings.push({ path: rel, sizeBytes: st.size });
+  const seenPaths = new Set();
+  const addEntry = (rel, sz) => {
+    if (!rel || seenPaths.has(rel)) return;
+    seenPaths.add(rel);
+    if (sz > GITHUB_SAFE_LIMIT) blockers.push({ path: rel, sizeBytes: sz });
+    else if (sz > GITHUB_WARN_LIMIT) warnings.push({ path: rel, sizeBytes: sz });
   };
-  const walk = dir => {
-    if (!fs.existsSync(dir)) return;
-    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
-      const full = path.join(dir, ent.name);
-      if (ent.isDirectory()) walk(full);
-      else checkFile(full);
-    }
-  };
-  walk(VIDEOS_ROOT);
-  walk(MANUALS_ROOT);
+  if (dataOverride) {
+    (dataOverride.chapters || []).forEach(ch => {
+      ["low", "medium", "high"].forEach(lv => {
+        ((ch.levels && ch.levels[lv]) || []).forEach(v => {
+          const cand = v && (v.pendingReplacement || v.stagedMedia);
+          if (cand && cand.targetRelPath && cand.sizeBytes) addEntry(cand.targetRelPath, Number(cand.sizeBytes));
+        });
+      });
+    });
+    (dataOverride.manuals || []).forEach(m => {
+      const cand = m && (m.pendingReplacement || m.stagedMedia);
+      if (cand && cand.targetRelPath && cand.sizeBytes) addEntry(cand.targetRelPath, Number(cand.sizeBytes));
+    });
+  }
+  if (!IS_VERCEL) {
+    const checkFile = absPath => {
+      let st;
+      try { st = fs.statSync(absPath); } catch { return; }
+      if (!st.isFile()) return;
+      addEntry(toProjectRel(absPath), st.size);
+    };
+    const walk = dir => {
+      if (!fs.existsSync(dir)) return;
+      for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, ent.name);
+        if (ent.isDirectory()) walk(full);
+        else checkFile(full);
+      }
+    };
+    walk(VIDEOS_ROOT);
+    walk(MANUALS_ROOT);
+  }
   return { warnings, blockers };
 }
 
@@ -740,6 +799,7 @@ function computeStats(data) {
   });
   recentUploads.sort((a, b) => String(b.uploadedAt || "").localeCompare(String(a.uploadedAt || "")));
 
+  const migration = githubMedia.computeMigrationStats(data);
   return {
     totalClasses: data.classes.length,
     totalTerms: data.terms.length,
@@ -747,6 +807,10 @@ function computeStats(data) {
     totalVideos,
     englishVideos,
     tamilVideos,
+    githubVideos: migration.githubVideoCount,
+    legacyBlobVideos: migration.remainingBlobCount,
+    pendingReplacementCount: migration.pendingReplacementCount,
+    migration,
     totalManuals: data.manuals.length,
     pendingCount: collectDraftItems(data).length,
     recentUploads: recentUploads.slice(0, 12)
@@ -962,6 +1026,26 @@ async function verifyLiveStudentSite(baseUrl, expectedPublishedAt) {
   };
 }
 
+async function verifyLiveMediaPaths(baseUrl, relPaths = []) {
+  const cleanBase = normalizeHttpUrl(baseUrl);
+  if (!cleanBase || !Array.isArray(relPaths) || !relPaths.length) return { checked: 0, failures: [] };
+  const failures = [];
+  const sample = relPaths.filter(p => p && !/^https?:\/\//i.test(p)).slice(0, 12);
+  for (const rel of sample) {
+    const cleanRel = String(rel).replace(/^\/+/, "");
+    const target = `${cleanBase}/${cleanRel.split("/").map(encodeURIComponent).join("/")}`;
+    try {
+      const r = await fetch(target, { method: "HEAD", cache: "no-store" });
+      if (!r.ok && r.status !== 206) {
+        failures.push(`${cleanRel} (HTTP ${r.status})`);
+      }
+    } catch (err) {
+      failures.push(`${cleanRel} (${err.message || "fetch error"})`);
+    }
+  }
+  return { checked: sample.length, failures };
+}
+
 function setStage(job, key, status, detail = "") {
   const s = job.stages.find(x => x.key === key);
   if (s) {
@@ -971,19 +1055,55 @@ function setStage(job, key, status, detail = "") {
   job.updatedAt = new Date().toISOString();
 }
 
-async function promoteAllDraftsAsync(data, { summary, markGitPushed }) {
+async function promoteAllDraftsAsync(data, { summary, markGitPushed, applyStaged = true }) {
   let promoted = 0;
+  const verifyMediaPaths = [];
   data.classes.forEach(c => { if (c.status !== "published") { c.status = "published"; promoted++; } });
   data.terms.forEach(t => { if (t.status !== "published") { t.status = "published"; promoted++; } });
   data.chapters.forEach(ch => {
     if (ch.status !== "published") { ch.status = "published"; promoted++; }
     ["low", "medium", "high"].forEach(lv => {
       ((ch.levels && ch.levels[lv]) || []).forEach(v => {
-        if (v.status !== "published") { v.status = "published"; promoted++; }
+        if (applyStaged && v.pendingReplacement) {
+          if (githubMedia.isBlobUrl(v.url)) v.migratedFromBlob = true;
+          v.url = v.pendingReplacement.targetRelPath;
+          v.storage = "local";
+          v.sizeBytes = Number(v.pendingReplacement.sizeBytes || v.sizeBytes || 0);
+          if (v.pendingReplacement.sha256) v.sha256 = v.pendingReplacement.sha256;
+          v.uploadedAt = v.pendingReplacement.uploadedAt || new Date().toISOString();
+          verifyMediaPaths.push(v.url);
+          delete v.pendingReplacement;
+          promoted++;
+        }
+        if (applyStaged && v.stagedMedia) {
+          verifyMediaPaths.push(v.url);
+          delete v.stagedMedia;
+        }
+        if (v.status !== "published") {
+          v.status = "published";
+          if (!verifyMediaPaths.includes(v.url) && v.storage === "local") verifyMediaPaths.push(v.url);
+          promoted++;
+        }
       });
     });
   });
-  data.manuals.forEach(m => { if (m.status !== "published") { m.status = "published"; promoted++; } });
+  data.manuals.forEach(m => {
+    if (applyStaged && m.pendingReplacement) {
+      m.url = m.pendingReplacement.targetRelPath;
+      m.storage = "local";
+      m.sizeBytes = Number(m.pendingReplacement.sizeBytes || m.sizeBytes || 0);
+      if (m.pendingReplacement.sha256) m.sha256 = m.pendingReplacement.sha256;
+      m.uploadedAt = m.pendingReplacement.uploadedAt || new Date().toISOString();
+      verifyMediaPaths.push(m.url);
+      delete m.pendingReplacement;
+      promoted++;
+    }
+    if (applyStaged && m.stagedMedia) {
+      verifyMediaPaths.push(m.url);
+      delete m.stagedMedia;
+    }
+    if (m.status !== "published") { m.status = "published"; promoted++; }
+  });
 
   const now = new Date().toISOString();
   data.publishedAt = now;
@@ -1000,7 +1120,122 @@ async function promoteAllDraftsAsync(data, { summary, markGitPushed }) {
   data.publishLog.unshift(logEntry);
   data.publishLog = data.publishLog.slice(0, 30);
   await saveContentAsync(data, false);
-  return { promoted, now, logEntry };
+  return { promoted, now, logEntry, verifyMediaPaths: [...new Set(verifyMediaPaths)] };
+}
+
+function collectPendingStagedTransfers(data) {
+  const transfers = [];
+  (data.chapters || []).forEach(ch => {
+    ["low", "medium", "high"].forEach(lv => {
+      ((ch.levels && ch.levels[lv]) || []).forEach(v => {
+        const stgInfo = v && (v.pendingReplacement || v.stagedMedia);
+        if (stgInfo && stgInfo.stagedBlobSha && stgInfo.stagedPath) {
+          transfers.push({
+            kind: "video",
+            itemId: v.id,
+            title: v.title,
+            stagedPath: stgInfo.stagedPath,
+            stagedBlobSha: stgInfo.stagedBlobSha,
+            targetRelPath: stgInfo.targetRelPath || v.url,
+            sha256: stgInfo.sha256 || "",
+            sizeBytes: Number(stgInfo.sizeBytes || 0),
+            transferred: false,
+            targetBlobSha: ""
+          });
+        }
+      });
+    });
+  });
+  (data.manuals || []).forEach(m => {
+    const stgInfo = m && (m.pendingReplacement || m.stagedMedia);
+    if (stgInfo && stgInfo.stagedBlobSha && stgInfo.stagedPath) {
+      transfers.push({
+        kind: "manual",
+        itemId: m.id,
+        title: m.title,
+        stagedPath: stgInfo.stagedPath,
+        stagedBlobSha: stgInfo.stagedBlobSha,
+        targetRelPath: stgInfo.targetRelPath || m.url,
+        sha256: stgInfo.sha256 || "",
+        sizeBytes: Number(stgInfo.sizeBytes || 0),
+        transferred: false,
+        targetBlobSha: ""
+      });
+    }
+  });
+  return transfers;
+}
+
+async function processVercelMediaTransferAndCommit(job) {
+  if (!Array.isArray(job.pendingTransfers) || job.githubCommitted) return false;
+  const mainCfg = githubMedia.getMainRepoConfig();
+  const stgCfg = githubMedia.getStagingRepoConfig();
+  if (!mainCfg.enabled) throw new Error("Main GitHub repository credentials missing.");
+
+  const remaining = job.pendingTransfers.filter(t => !t.transferred);
+  if (remaining.length > 0) {
+    if (!stgCfg.enabled) throw new Error("Private staging repository (GITHUB_STAGING_REPO) is required to transfer staged media.");
+    const batch = remaining.slice(0, 2);
+    for (const tr of batch) {
+      const buf = await githubMedia.readGitBlob(stgCfg, tr.stagedBlobSha);
+      if (tr.sizeBytes > 0 && buf.length !== tr.sizeBytes) {
+        throw new Error(`Staged media size verification failed for ${tr.title} (${buf.length} vs ${tr.sizeBytes} bytes).`);
+      }
+      if (tr.sha256) {
+        const digest = crypto.createHash("sha256").update(buf).digest("hex");
+        if (digest !== tr.sha256.toLowerCase()) {
+          throw new Error(`SHA-256 verification failed for staged media ${tr.title}.`);
+        }
+      }
+      const created = await githubMedia.createGitBlob(mainCfg, buf);
+      tr.targetBlobSha = created.sha;
+      tr.transferred = true;
+    }
+    const doneCount = job.pendingTransfers.filter(t => t.transferred).length;
+    setStage(job, "commit", "running", `Verified & transferred ${doneCount} of ${job.pendingTransfers.length} media file(s) to GitHub...`);
+    if (doneCount < job.pendingTransfers.length) return true;
+  }
+
+  // All staged files are now verified blobs on main repo -> apply metadata & create ONE atomic commit
+  const data = await loadContentAsync();
+  const { promoted, now, verifyMediaPaths } = await promoteAllDraftsAsync(data, {
+    summary: job.commitMessage,
+    markGitPushed: true,
+    applyStaged: true
+  });
+  job.publishedAt = now;
+  job.verifyMediaPaths = verifyMediaPaths;
+  setStage(job, "save", "done", `Promoted ${promoted} item(s) and updated content metadata.`);
+
+  const entries = job.pendingTransfers.map(tr => ({ path: tr.targetRelPath, sha: tr.targetBlobSha }));
+  entries.push({ path: "data/content.json", content: Buffer.from(JSON.stringify(data, null, 2) + "\n", "utf8") });
+
+  const msg = job.commitMessage || `MEDHA Content Update (${now.slice(0, 10)})`;
+  const ghCommit = await githubMedia.commitTreeChanges(mainCfg, entries, msg);
+  job.commitSha = ghCommit.commitSha;
+  job.shortSha = ghCommit.commitSha.slice(0, 7);
+  job.commitUrl = ghCommit.commitUrl;
+  job.githubCommitted = true;
+
+  // Clean up temporary staged files AND compact ephemeral private staging history so deleted blobs do not grow unbounded
+  if (stgCfg.enabled && job.pendingTransfers.length) {
+    const deletePaths = job.pendingTransfers.map(tr => tr.stagedPath);
+    try {
+      const compRes = await githubMedia.compactStagingHistory(stgCfg, mainCfg, { deletePaths });
+      if (!compRes || !compRes.compacted) {
+        await githubMedia.commitTreeChanges(
+          stgCfg,
+          deletePaths.map(p => ({ path: p, delete: true })),
+          `Clean up ${job.pendingTransfers.length} published staged asset(s)`
+        );
+      }
+    } catch { /* non-fatal staging cleanup */ }
+  }
+
+  setStage(job, "commit", "done", `Committed ${entries.length} file(s) in atomic commit ${job.shortSha}.`);
+  setStage(job, "push", "done", `Pushed to GitHub (${mainCfg.ownerRepo}@${mainCfg.branch}).`);
+  setStage(job, "triggered", "running", "Waiting for Vercel student deployment...");
+  return false;
 }
 
 function sleep(ms) {
@@ -1014,7 +1249,7 @@ async function runPublishJobLocal(job, { commitMessage, commitAndPush }) {
   try {
     setStage(job, "save", "running", "Promoting drafts and saving data/content.json...");
     const data = await loadContentAsync();
-    const mediaCheck = scanLargeMediaFiles();
+    const mediaCheck = scanLargeMediaFiles(data);
     if (commitAndPush && mediaCheck.blockers.length) {
       throw new Error("Local media exceeds GitHub's 100 MB limit (95 MB cap): " + mediaCheck.blockers.map(b => b.path).join(", "));
     }
@@ -1059,7 +1294,11 @@ async function runPublishJobLocal(job, { commitMessage, commitAndPush }) {
     const teamParam = cfg.vercelTeamId ? `&teamId=${encodeURIComponent(cfg.vercelTeamId)}` : "";
     let resolvedLiveUrl = cfg.liveUrl;
 
-    if (vercelToken && projectId) {
+    const stillTransferring = await processVercelMediaTransferAndCommit(job);
+  if (stillTransferring) return job;
+  if (job.finished) return job;
+
+  if (vercelToken && projectId) {
       setStage(job, "triggered", "running", "Waiting for Vercel to detect GitHub commit...");
       let dep = null;
       const deadline = Date.now() + 180 * 1000;
@@ -1212,6 +1451,10 @@ async function advanceVercelPublishJob(job) {
     return job;
   }
 
+  const stillTransferring = await processVercelMediaTransferAndCommit(job);
+  if (stillTransferring) return job;
+  if (job.finished) return job;
+
   if (vercelToken && projectId) {
     if (!job.deploymentId) {
       const listRes = await fetchJsonSafe(
@@ -1314,6 +1557,15 @@ async function advanceVercelPublishJob(job) {
       job.finished = true;
       return job;
     }
+    if (Array.isArray(job.verifyMediaPaths) && job.verifyMediaPaths.length) {
+      const mediaVerify = await verifyLiveMediaPaths(resolvedLiveUrl, job.verifyMediaPaths);
+      if (mediaVerify.failures.length) {
+        setStage(job, "verified", "warning", `Site live, but media check failed: ${mediaVerify.failures.join(", ")}`);
+        job.overallStatus = "warning";
+        job.finished = true;
+        return job;
+      }
+    }
     job.productionUrl = liveCheck.liveUrl;
     setStage(job, "verified", "done", `Verified live student site (${liveCheck.chaptersCount} chapters).`);
     job.overallStatus = "success";
@@ -1327,12 +1579,19 @@ async function advanceVercelPublishJob(job) {
 }
 
 function getCapabilities() {
+  const stg = githubMedia.getStagingRepoConfig();
   return {
     isVercel: IS_VERCEL,
-    directBlobUpload: analyticsStore.getBlobConfig().enabled,
+    directBlobUpload: false,
+    chunkedGithubUpload: !IS_VERCEL || stg.enabled,
+    stagingRepoConfigured: stg.enabled,
+    stagingRepoSameAsMain: stg.sameAsMain,
     githubApiPublishing: getGithubApiConfig().enabled,
     storage: analyticsStore.getStorageStatus(),
     maxDirectBodyBytes: IS_VERCEL ? 4 * 1024 * 1024 : GITHUB_SAFE_LIMIT,
+    chunkSizeBytes: githubMedia.CHUNK_SIZE_BYTES,
+    githubWarnLimitBytes: githubMedia.GITHUB_WARN_LIMIT,
+    githubHardLimitBytes: githubMedia.GITHUB_SAFE_LIMIT,
     blobMaxBytes: BLOB_UPLOAD_LIMIT,
     multipartThresholdBytes: MULTIPART_THRESHOLD_BYTES,
     multipartPartBytes: MULTIPART_PART_BYTES,
@@ -1533,13 +1792,32 @@ async function handleApi(req, res, parsedUrl) {
       content: data,
       stats: computeStats(data),
       draftItems: collectDraftItems(data),
-      mediaCheck: scanLargeMediaFiles(),
+      mediaCheck: scanLargeMediaFiles(data),
       capabilities: getCapabilities()
     });
   }
 
-  /* ---- Direct-to-Storage Upload Token (Official @vercel/blob/client Scoped Tokens) ---- */
+  /* ---- Staging History Maintenance (Private Staging Repo Only) ---- */
+  if (pathname === "/api/staging/compact" && method === "POST") {
+    const stg = githubMedia.getStagingRepoConfig();
+    if (!stg.enabled) {
+      const cfgErr = buildMissingStagingError(stg);
+      return sendJson(res, 503, { error: cfgErr.message, code: cfgErr.code });
+    }
+    const comp = await githubMedia.compactStagingHistory(stg, githubMedia.getMainRepoConfig());
+    return sendJson(res, 200, { ok: true, ...comp });
+  }
+
+  /* ---- Direct-to-Storage Upload Token (Legacy Compat Only Unless Legacy Opt-In Set) ---- */
   if (pathname === "/api/blob/upload-token" && method === "POST") {
+    const stg = githubMedia.getStagingRepoConfig();
+    if (IS_VERCEL && process.env.MEDHA_ALLOW_LEGACY_BLOB_STAGING !== "1") {
+      if (!stg.enabled) {
+        const cfgErr = buildMissingStagingError(stg);
+        return sendJson(res, 503, { error: cfgErr.message, code: cfgErr.code });
+      }
+      return sendJson(res, 503, { error: "Direct Vercel Blob uploads are disabled. Use chunked GitHub uploads (/api/media/upload/init).", code: "blob_uploads_disabled" });
+    }
     const blobCfg = analyticsStore.getBlobConfig();
     if (!blobCfg.enabled) {
       return sendJson(res, 503, { error: "Storage authentication failed. Contact the administrator.", code: "storage_auth_failed" });
@@ -1616,6 +1894,27 @@ async function handleApi(req, res, parsedUrl) {
       return sendJson(res, 500, { error: msg || "Failed to generate Blob upload token." });
     }
   }
+
+function readRawChunkBody(req, maxBytes) {
+  if (Buffer.isBuffer(req.body)) {
+    if (req.body.length > maxBytes) return Promise.reject(Object.assign(new Error("Chunk exceeds maximum size limit."), { statusCode: 413 }));
+    return Promise.resolve(req.body);
+  }
+  return new Promise((resolve, reject) => {
+    let total = 0;
+    const chunks = [];
+    req.on("data", c => {
+      total += c.length;
+      if (total > maxBytes) {
+        req.resume();
+        return reject(Object.assign(new Error("Chunk exceeds maximum size limit."), { statusCode: 413 }));
+      }
+      chunks.push(c);
+    });
+    req.on("end", () => resolve(Buffer.concat(chunks)));
+    req.on("error", reject);
+  });
+}
 
   /* ---- Authenticated Private Blob Media Preview Proxy ---- */
   if (pathname === "/api/blob/preview" && (method === "GET" || method === "HEAD")) {
@@ -1694,6 +1993,447 @@ async function handleApi(req, res, parsedUrl) {
       }
       return sendJson(res, 502, { error: err.message || "Failed to preview private media blob." });
     }
+  }
+
+  /* ---- Direct Chunked GitHub Upload & Staged Preview ---- */
+  if (pathname === "/api/media/upload/init" && method === "POST") {
+    const body = await readJsonBody(req);
+    const kind = body.kind === "manual" ? "manual" : "video";
+    const fileName = String(body.fileName || (kind === "manual" ? "manual.pdf" : "video.mp4")).trim();
+    const ext = path.extname(fileName).toLowerCase();
+    const allowedExts = kind === "manual" ? [".pdf"] : Array.from(githubMedia.ALLOWED_VIDEO_EXTS);
+    if (!allowedExts.includes(ext)) {
+      return sendJson(res, 400, { error: `Unsupported file format (${ext}). Allowed: ${allowedExts.join(", ")}` });
+    }
+    const totalSize = Number(body.totalSize || 0);
+    if (!Number.isFinite(totalSize) || totalSize <= 0) {
+      return sendJson(res, 400, { error: "Selected file is empty (0 bytes)." });
+    }
+    if (totalSize > GITHUB_SAFE_LIMIT) {
+      return sendJson(res, 413, { error: "File exceeds GitHub's 100 MiB file limit (95 MiB safe cap). Re-encode/compress manually before uploading." });
+    }
+    const sha256 = String(body.sha256 || "").trim().toLowerCase();
+    if (sha256 && !/^[a-f0-9]{64}$/.test(sha256)) {
+      return sendJson(res, 400, { error: "Invalid SHA-256 checksum." });
+    }
+    if (IS_VERCEL) {
+      const stg = githubMedia.getStagingRepoConfig();
+      if (!stg.enabled) {
+        const cfgErr = buildMissingStagingError(stg);
+        return sendJson(res, 503, { error: cfgErr.message, code: cfgErr.code });
+      }
+      await githubMedia.assertPrivateStagingRepo(stg);
+    }
+
+    const data = await loadContentAsync();
+    let cls = Number(body.cls || 0);
+    let termKey = (body.termKey === null || body.termKey === "" || body.termKey === undefined)
+      ? null
+      : (/^\d+$/.test(String(body.termKey)) ? Number(body.termKey) : String(body.termKey));
+    let chNo = 1;
+    const chapterId = body.chapterId ? String(body.chapterId) : "";
+    const replaceVideoId = body.replaceVideoId ? String(body.replaceVideoId) : "";
+    const replaceManualId = body.replaceManualId ? String(body.replaceManualId) : "";
+    let level = String(body.level || "low").toLowerCase();
+    let language = "en";
+    let title = String(body.title || "").trim();
+
+    if (kind === "video") {
+      if (!["low", "medium", "high"].includes(level)) return sendJson(res, 400, { error: "Invalid difficulty level." });
+      const ch = data.chapters.find(x => x.id === chapterId);
+      if (!ch) return sendJson(res, 404, { error: "Target chapter not found." });
+      cls = Number(ch.cls);
+      termKey = ch.termKey ?? null;
+      chNo = Number(ch.no || 1);
+      if (replaceVideoId) {
+        const existing = ((ch.levels && ch.levels[level]) || []).find(v => v.id === replaceVideoId);
+        if (!existing) return sendJson(res, 404, { error: "Target video to replace was not found." });
+        title = title || existing.title;
+        language = existing.language === "ta" ? "ta" : "en";
+      } else {
+        const langRes = parseVideoLanguageStrict(body.language, "en");
+        if (!langRes.ok) return sendJson(res, 400, { error: langRes.error });
+        language = langRes.value;
+      }
+      title = title || path.basename(fileName, ext).replace(/[_-]+/g, " ");
+    } else {
+      if (!data.classes.some(c => Number(c.cls) === cls)) return sendJson(res, 404, { error: "Target class not found." });
+      title = title || path.basename(fileName, ".pdf").replace(/[_-]+/g, " ");
+    }
+
+    const fpSeed = [kind, chapterId || cls, termKey ?? "", level, language, replaceVideoId || replaceManualId || fileName, totalSize, sha256].join("::");
+    const uploadId = "up_" + crypto.createHash("sha256").update(fpSeed).digest("hex").slice(0, 18);
+
+    const existing = await githubMedia.readUploadSession(IS_VERCEL, PROJECT_ROOT, uploadId);
+    if (existing && Number(existing.totalSize) === totalSize && existing.fileName === fileName) {
+      const doneIdx = Object.keys(existing.parts || {}).map(Number).filter(Number.isInteger);
+      return sendJson(res, 200, {
+        resumed: true,
+        uploadId,
+        chunkSize: existing.chunkSize,
+        totalChunks: existing.totalChunks,
+        existingChunks: doneIdx,
+        targetRelPath: existing.targetRelPath
+      });
+    }
+
+    const chunkSize = Math.min(githubMedia.CHUNK_SIZE_BYTES, Math.max(256 * 1024, Number(body.chunkSize || githubMedia.CHUNK_SIZE_BYTES)));
+    const totalChunks = Math.max(1, Math.ceil(totalSize / chunkSize));
+    const uniqueSuffix = sha256 ? sha256.slice(0, 6) : Date.now().toString(36);
+    const hasPathCollision = candidate => {
+      const norm = String(candidate || "").replace(/^\/+/, "").toLowerCase();
+      for (const chItem of (data.chapters || [])) {
+        for (const lvKey of ["low", "medium", "high"]) {
+          for (const vItem of ((chItem.levels && chItem.levels[lvKey]) || [])) {
+            if (!vItem || vItem.id === replaceVideoId) continue;
+            const u1 = String(vItem.url || "").replace(/^\/+/, "").toLowerCase();
+            const u2 = vItem.pendingReplacement ? String(vItem.pendingReplacement.targetRelPath || "").replace(/^\/+/, "").toLowerCase() : "";
+            if (u1 === norm || u2 === norm) return true;
+          }
+        }
+      }
+      for (const mItem of (data.manuals || [])) {
+        if (!mItem || mItem.id === replaceManualId) continue;
+        const u1 = String(mItem.url || "").replace(/^\/+/, "").toLowerCase();
+        const u2 = mItem.pendingReplacement ? String(mItem.pendingReplacement.targetRelPath || "").replace(/^\/+/, "").toLowerCase() : "";
+        if (u1 === norm || u2 === norm) return true;
+      }
+      return false;
+    };
+    const pathArgs = { kind, cls, termKey, chNo, level, language, fileName };
+    let targetRelPath = githubMedia.buildTargetRepoPath({ ...pathArgs, uniqueSuffix: replaceVideoId ? "" : uniqueSuffix });
+    if (hasPathCollision(targetRelPath)) {
+      targetRelPath = githubMedia.buildTargetRepoPath({ ...pathArgs, uniqueSuffix });
+    }
+
+    const meta = {
+      uploadId,
+      kind,
+      cls,
+      termKey,
+      chapterId,
+      chNo,
+      level,
+      language,
+      title,
+      fileName,
+      totalSize,
+      chunkSize,
+      totalChunks,
+      sha256,
+      replaceVideoId,
+      replaceManualId,
+      targetRelPath,
+      parts: {},
+      createdAt: new Date().toISOString()
+    };
+    await githubMedia.saveUploadSession(IS_VERCEL, PROJECT_ROOT, meta);
+    return sendJson(res, 201, {
+      resumed: false,
+      uploadId,
+      chunkSize,
+      totalChunks,
+      existingChunks: [],
+      targetRelPath
+    });
+  }
+
+  if (pathname === "/api/media/upload/chunk" && method === "POST") {
+    const uploadId = String(req.headers["x-upload-id"] || "").trim();
+    const chunkIndex = Number(req.headers["x-chunk-index"]);
+    const chunkSha256 = String(req.headers["x-chunk-sha256"] || "").trim();
+    if (!uploadId || !Number.isInteger(chunkIndex) || chunkIndex < 0) {
+      return sendJson(res, 400, { error: "Missing uploadId or invalid chunkIndex." });
+    }
+    const meta = await githubMedia.readUploadSession(IS_VERCEL, PROJECT_ROOT, uploadId);
+    if (!meta) return sendJson(res, 404, { error: "Upload session not found or expired." });
+    if (chunkIndex >= Number(meta.totalChunks)) {
+      return sendJson(res, 400, { error: "Chunk index out of bounds." });
+    }
+    let chunkBuf;
+    try {
+      chunkBuf = await readRawChunkBody(req, githubMedia.MAX_CHUNK_BODY_BYTES);
+    } catch (err) {
+      return sendJson(res, err.statusCode || 400, { error: err.message });
+    }
+    if (!chunkBuf.length) return sendJson(res, 400, { error: "Empty chunk payload." });
+
+    try {
+      const resChunk = await githubMedia.storeChunkData(IS_VERCEL, PROJECT_ROOT, meta, chunkIndex, chunkBuf, chunkSha256);
+      return sendJson(res, 200, { ok: true, ...resChunk, uploadedCount: Object.keys(meta.parts || {}).length, totalChunks: meta.totalChunks });
+    } catch (err) {
+      return sendJson(res, err.status || 500, { error: err.message || "Failed to store upload chunk." });
+    }
+  }
+
+  if (pathname === "/api/media/upload/finalize" && method === "POST") {
+    const body = await readJsonBody(req);
+    const uploadId = String(body.uploadId || "").trim();
+    const meta = await githubMedia.readUploadSession(IS_VERCEL, PROJECT_ROOT, uploadId);
+    if (!meta) return sendJson(res, 404, { error: "Upload session not found." });
+
+    let assembled;
+    try {
+      assembled = await githubMedia.assembleAndVerifyUpload(IS_VERCEL, PROJECT_ROOT, meta);
+    } catch (err) {
+      return sendJson(res, err.status || 500, { error: err.message || "Failed to verify and reconstruct uploaded file.", code: err.code });
+    }
+
+    const data = await loadContentAsync();
+    const nowIso = new Date().toISOString();
+
+    if (meta.kind === "video") {
+      const ch = data.chapters.find(x => x.id === meta.chapterId);
+      if (!ch) return sendJson(res, 404, { error: "Target chapter not found." });
+      if (!ch.levels) ch.levels = { low: [], medium: [], high: [] };
+      if (!Array.isArray(ch.levels[meta.level])) ch.levels[meta.level] = [];
+
+      let savedVideo;
+      if (meta.replaceVideoId) {
+        const existing = ch.levels[meta.level].find(v => v.id === meta.replaceVideoId);
+        if (!existing) return sendJson(res, 404, { error: "Target video to replace no longer exists." });
+        existing.pendingReplacement = {
+          targetRelPath: assembled.targetRelPath,
+          stagedRepo: assembled.stagedRepo || "",
+          stagedPath: assembled.stagedPath || "",
+          stagedBlobSha: assembled.stagedBlobSha || "",
+          sizeBytes: assembled.sizeBytes,
+          sha256: assembled.sha256,
+          fileName: meta.fileName,
+          uploadedAt: nowIso,
+          verified: true
+        };
+        savedVideo = existing;
+      } else {
+        const dup = ch.levels[meta.level].find(v =>
+          (assembled.sha256 && v.sha256 === assembled.sha256 && (v.language || "en") === meta.language) ||
+          String(v.url || "").toLowerCase() === assembled.targetRelPath.toLowerCase()
+        );
+        if (dup) {
+          return sendJson(res, 200, { item: dup, duplicatePrevented: true, assembled, content: data, stats: computeStats(data) });
+        }
+        const nextOrder = ch.levels[meta.level].reduce((m, v) => Math.max(m, Number(v.order || 0)), 0) + 1;
+        savedVideo = {
+          id: slugId("vid"),
+          title: meta.title,
+          language: meta.language,
+          url: assembled.targetRelPath,
+          storage: "local",
+          migratedFromBlob: false,
+          sizeBytes: assembled.sizeBytes,
+          sha256: assembled.sha256,
+          order: nextOrder,
+          status: "draft",
+          uploadedAt: nowIso,
+          ...(assembled.stagedBlobSha ? {
+            stagedMedia: {
+              stagedRepo: assembled.stagedRepo,
+              stagedPath: assembled.stagedPath,
+              stagedBlobSha: assembled.stagedBlobSha,
+              targetRelPath: assembled.targetRelPath,
+              sizeBytes: assembled.sizeBytes,
+              sha256: assembled.sha256
+            }
+          } : {})
+        };
+        ch.levels[meta.level].push(savedVideo);
+      }
+      if (!ch.added) ch.added = analyticsStore.istDateKey();
+      await saveContentAsync(data, true);
+      return sendJson(res, 201, { item: savedVideo, assembled, content: data, stats: computeStats(data) });
+    }
+
+    // Manual PDF finalize
+    let savedManual;
+    if (meta.replaceManualId) {
+      const existing = data.manuals.find(m => m.id === meta.replaceManualId);
+      if (!existing) return sendJson(res, 404, { error: "Manual to replace not found." });
+      existing.title = meta.title || existing.title;
+      existing.pendingReplacement = {
+        targetRelPath: assembled.targetRelPath,
+        stagedRepo: assembled.stagedRepo || "",
+        stagedPath: assembled.stagedPath || "",
+        stagedBlobSha: assembled.stagedBlobSha || "",
+        sizeBytes: assembled.sizeBytes,
+        sha256: assembled.sha256,
+        fileName: meta.fileName,
+        uploadedAt: nowIso,
+        verified: true
+      };
+      savedManual = existing;
+    } else {
+      const dup = data.manuals.find(m =>
+        Number(m.cls) === Number(meta.cls) &&
+        ((assembled.sha256 && m.sha256 === assembled.sha256) || String(m.url || "").toLowerCase() === assembled.targetRelPath.toLowerCase())
+      );
+      if (dup) {
+        return sendJson(res, 200, { item: dup, duplicatePrevented: true, assembled, content: data, stats: computeStats(data) });
+      }
+      const nextOrder = data.manuals.filter(m => Number(m.cls) === Number(meta.cls)).reduce((m, x) => Math.max(m, Number(x.order || 0)), 0) + 1;
+      savedManual = {
+        id: slugId("man"),
+        title: meta.title,
+        url: assembled.targetRelPath,
+        storage: "local",
+        cls: Number(meta.cls),
+        termKey: meta.termKey ?? null,
+        chapterId: meta.chapterId || null,
+        sizeBytes: assembled.sizeBytes,
+        sha256: assembled.sha256,
+        order: nextOrder,
+        status: "draft",
+        uploadedAt: nowIso,
+        ...(assembled.stagedBlobSha ? {
+          stagedMedia: {
+            stagedRepo: assembled.stagedRepo,
+            stagedPath: assembled.stagedPath,
+            stagedBlobSha: assembled.stagedBlobSha,
+            targetRelPath: assembled.targetRelPath,
+            sizeBytes: assembled.sizeBytes,
+            sha256: assembled.sha256
+          }
+        } : {})
+      };
+      data.manuals.push(savedManual);
+    }
+    await saveContentAsync(data, true);
+    return sendJson(res, 201, { item: savedManual, assembled, content: data, stats: computeStats(data) });
+  }
+
+  if (pathname.startsWith("/api/media/upload/") && method === "GET") {
+    const uploadId = decodeURIComponent(pathname.slice("/api/media/upload/".length));
+    const meta = await githubMedia.readUploadSession(IS_VERCEL, PROJECT_ROOT, uploadId);
+    if (!meta) return sendJson(res, 404, { error: "Upload session not found." });
+    return sendJson(res, 200, {
+      uploadId: meta.uploadId,
+      totalSize: meta.totalSize,
+      totalChunks: meta.totalChunks,
+      chunkSize: meta.chunkSize,
+      uploadedChunks: Object.keys(meta.parts || {}).map(Number).filter(Number.isInteger),
+      targetRelPath: meta.targetRelPath
+    });
+  }
+
+  if (pathname.startsWith("/api/media/upload/") && method === "DELETE") {
+    const uploadId = decodeURIComponent(pathname.slice("/api/media/upload/".length));
+    await githubMedia.cancelUploadSession(IS_VERCEL, PROJECT_ROOT, uploadId);
+    return sendJson(res, 200, { ok: true });
+  }
+
+  /* ---- Authenticated GitHub Staged & Source Media Preview Proxy (With Range Support) ---- */
+  if (pathname === "/api/github/preview" && (method === "GET" || method === "HEAD")) {
+    const videoId = String(parsedUrl.searchParams.get("videoId") || "").trim();
+    const manualId = String(parsedUrl.searchParams.get("manualId") || "").trim();
+    const relParam = String(parsedUrl.searchParams.get("path") || "").trim().replace(/^\/+/, "");
+    const data = await loadContentAsync();
+
+    let stgInfo = null;
+    let resolvedRel = relParam;
+    if (videoId) {
+      for (const ch of (data.chapters || [])) {
+        for (const lv of ["low", "medium", "high"]) {
+          const v = ((ch.levels && ch.levels[lv]) || []).find(x => x.id === videoId);
+          if (v) {
+            stgInfo = v.pendingReplacement || v.stagedMedia || null;
+            resolvedRel = (stgInfo && stgInfo.targetRelPath) || String(v.url || "").replace(/^\/+/, "");
+            break;
+          }
+        }
+        if (resolvedRel || stgInfo) break;
+      }
+    } else if (manualId) {
+      const m = (data.manuals || []).find(x => x.id === manualId);
+      if (m) {
+        stgInfo = m.pendingReplacement || m.stagedMedia || null;
+        resolvedRel = (stgInfo && stgInfo.targetRelPath) || String(m.url || "").replace(/^\/+/, "");
+      }
+    }
+
+    const sendBufferWithRange = (buf, fileLabel) => {
+      const mime = inferMediaMime(fileLabel);
+      const total = buf.length;
+      const rangeHdr = (req.headers && req.headers.range) || "";
+      res.setHeader("Content-Type", mime);
+      res.setHeader("Accept-Ranges", "bytes");
+      res.setHeader("Cache-Control", "private, no-store");
+      if (rangeHdr) {
+        const m = String(rangeHdr).match(/bytes=(\d+)-(\d*)/);
+        if (!m) {
+          res.statusCode = 416;
+          res.setHeader("Content-Range", `bytes */${total}`);
+          return res.end();
+        }
+        const start = Number(m[1]);
+        const end = m[2] ? Math.min(Number(m[2]), total - 1) : total - 1;
+        if (start >= total || end < start) {
+          res.statusCode = 416;
+          res.setHeader("Content-Range", `bytes */${total}`);
+          return res.end();
+        }
+        const slice = buf.subarray(start, end + 1);
+        res.statusCode = 206;
+        res.setHeader("Content-Range", `bytes ${start}-${end}/${total}`);
+        res.setHeader("Content-Length", String(slice.length));
+        return res.end(method === "HEAD" ? undefined : slice);
+      }
+      res.statusCode = 200;
+      res.setHeader("Content-Length", String(total));
+      return res.end(method === "HEAD" ? undefined : buf);
+    };
+
+    if (stgInfo && stgInfo.stagedBlobSha && IS_VERCEL) {
+      try {
+        const stgCfg = githubMedia.getStagingRepoConfig();
+        const buf = await githubMedia.readGitBlob(stgCfg, stgInfo.stagedBlobSha);
+        return sendBufferWithRange(buf, resolvedRel || stgInfo.stagedPath);
+      } catch (err) {
+        return sendJson(res, err.status || 502, { error: err.message || "Failed to read staged GitHub media." });
+      }
+    }
+
+    if (resolvedRel && !/^https?:\/\//i.test(resolvedRel)) {
+      if (!resolvedRel.startsWith("src/Videos/") && !resolvedRel.startsWith("manuals/")) {
+        return sendJson(res, 403, { error: "Forbidden preview path." });
+      }
+      if (!IS_VERCEL) {
+        const abs = safeResolveInside(PROJECT_ROOT, resolvedRel);
+        if (!abs || !fs.existsSync(abs)) return sendJson(res, 404, { error: "Media file not found locally." });
+        const st = fs.statSync(abs);
+        const total = st.size;
+        const mime = inferMediaMime(resolvedRel);
+        const rangeHdr = (req.headers && req.headers.range) || "";
+        res.setHeader("Content-Type", mime);
+        res.setHeader("Accept-Ranges", "bytes");
+        res.setHeader("Cache-Control", "private, no-store");
+        let start = 0, end = Math.max(0, total - 1), code = 200;
+        if (rangeHdr) {
+          const m = String(rangeHdr).match(/bytes=(\d+)-(\d*)/);
+          if (!m || Number(m[1]) >= total) {
+            res.statusCode = 416;
+            res.setHeader("Content-Range", `bytes */${total}`);
+            return res.end();
+          }
+          start = Number(m[1]);
+          end = m[2] ? Math.min(Number(m[2]), total - 1) : total - 1;
+          code = 206;
+          res.setHeader("Content-Range", `bytes ${start}-${end}/${total}`);
+        }
+        res.statusCode = code;
+        res.setHeader("Content-Length", String(total ? end - start + 1 : 0));
+        if (method === "HEAD") return res.end();
+        return await new Promise((resolve, reject) => {
+          const rs = fs.createReadStream(abs, { start, end });
+          rs.on("error", reject);
+          res.once("close", () => { try { rs.destroy(); } catch {} resolve(); });
+          rs.pipe(res);
+        });
+      }
+      const mainCfg = githubMedia.getMainRepoConfig();
+      const f = await githubMedia.readRepoFile(mainCfg, resolvedRel);
+      if (!f || !f.buffer) return sendJson(res, 404, { error: "Media file not found in GitHub repository." });
+      return sendBufferWithRange(f.buffer, resolvedRel);
+    }
+    return sendJson(res, 404, { error: "GitHub media asset not found." });
   }
 
   /* ---- Classes CRUD (Part 2: No standard 9-chapter auto-population or button) ---- */
@@ -2417,7 +3157,7 @@ async function handleApi(req, res, parsedUrl) {
       const dup = data.manuals.find(m =>
         Number(m.cls) === cls &&
         String(m.chapterId || "") === String(chapterId || "") &&
-        String(m.url || "").trim().toLowerCase() === cleanUrl.toLowerCase()
+        String(m.url || "").trim().toLowerCase() === relUrl.toLowerCase()
       );
       if (dup) {
         return sendJson(res, 200, { item: dup, duplicatePrevented: true, content: data, stats: computeStats(data) });
@@ -2500,7 +3240,7 @@ async function handleApi(req, res, parsedUrl) {
       const dup = data.manuals.find(m =>
         Number(m.cls) === cls &&
         String(m.chapterId || "") === String(chapterId || "") &&
-        String(m.url || "").trim().toLowerCase() === cleanUrl.toLowerCase()
+        String(m.url || "").trim().toLowerCase() === relUrl.toLowerCase()
       );
       if (dup) {
         return sendJson(res, 200, { item: dup, duplicatePrevented: true, content: data, stats: computeStats(data) });
@@ -2617,7 +3357,8 @@ async function handleApi(req, res, parsedUrl) {
       updatedAt: data.updatedAt,
       hasUnpublishedChanges: Boolean(data.hasUnpublishedChanges),
       draftItems: collectDraftItems(data),
-      mediaCheck: scanLargeMediaFiles(),
+      mediaCheck: scanLargeMediaFiles(data),
+      migration: githubMedia.computeMigrationStats(data),
       publishLog: (data.publishLog || []).slice(0, 10),
       deployConfig: await getSafeDeployConfigAsync(),
       capabilities: getCapabilities(),
@@ -2669,24 +3410,46 @@ async function handleApi(req, res, parsedUrl) {
       return sendJson(res, 202, { jobId, job });
     }
 
-    // Vercel Serverless Mode: Validate + Save + Commit via GitHub API synchronously, then advance deploy stages across fast poll calls
+    // Vercel Serverless Mode: Stage/transfer pending media blobs into main GitHub repo & commit atomically
     try {
-      setStage(job, "save", "running", "Promoting drafts and saving content snapshot...");
+      setStage(job, "save", "running", "Validating drafts and pending media replacements...");
       const data = await loadContentAsync();
-      const { promoted, now } = await promoteAllDraftsAsync(data, {
-        summary: commitMessage,
-        markGitPushed: commitAndPush
-      });
-      job.publishedAt = now;
-      setStage(job, "save", "done", `Promoted ${promoted} draft item(s).`);
+      const mediaCheck = scanLargeMediaFiles(data);
+      if (commitAndPush && mediaCheck.blockers.length) {
+        throw new Error("Media exceeds GitHub's 100 MiB file limit: " + mediaCheck.blockers.map(b => b.path).join(", "));
+      }
 
       if (!commitAndPush) {
-        setStage(job, "commit", "skipped", "Saved to persistent storage only.");
+        const { promoted, now } = await promoteAllDraftsAsync(data, { summary: commitMessage, markGitPushed: false, applyStaged: true });
+        job.publishedAt = now;
+        setStage(job, "save", "done", `Promoted ${promoted} item(s).`);
+        setStage(job, "commit", "skipped", "Saved to private staging only.");
         job.finished = true;
         job.overallStatus = "success";
         await cloudSetJson(`medha:cms:job:${jobId}`, `cms/jobs/${jobId}.json`, job);
         return sendJson(res, 202, { jobId, job });
       }
+
+      job.commitMessage = commitMessage;
+      const pendingTransfers = collectPendingStagedTransfers(data);
+      if (pendingTransfers.length > 0) {
+        job.pendingTransfers = pendingTransfers;
+        job.githubCommitted = false;
+        setStage(job, "save", "done", `Prepared ${pendingTransfers.length} staged media file(s) for GitHub publishing.`);
+        setStage(job, "commit", "running", `Transferring ${pendingTransfers.length} verified media file(s) to GitHub...`);
+        await processVercelMediaTransferAndCommit(job);
+        await cloudSetJson(`medha:cms:job:${jobId}`, `cms/jobs/${jobId}.json`, job);
+        return sendJson(res, 202, { jobId, job });
+      }
+
+      const { promoted, now, verifyMediaPaths } = await promoteAllDraftsAsync(data, {
+        summary: commitMessage,
+        markGitPushed: commitAndPush,
+        applyStaged: true
+      });
+      job.publishedAt = now;
+      job.verifyMediaPaths = verifyMediaPaths;
+      setStage(job, "save", "done", `Promoted ${promoted} draft item(s).`);
 
       setStage(job, "commit", "running", "Committing data/content.json via GitHub API...");
       const msg = commitMessage || `MEDHA Content Update (${now.slice(0, 10)})`;
@@ -2694,6 +3457,7 @@ async function handleApi(req, res, parsedUrl) {
       job.commitSha = ghCommit.commitSha;
       job.shortSha = ghCommit.commitSha.slice(0, 7);
       job.commitUrl = ghCommit.commitUrl;
+      job.githubCommitted = true;
       setStage(job, "commit", "done", `Committed data/content.json as ${job.shortSha}.`);
       setStage(job, "push", "done", `Pushed to GitHub (${getGithubApiConfig().branch}).`);
       setStage(job, "triggered", "running", "Waiting for Vercel student deployment...");
@@ -2733,7 +3497,7 @@ async function handleApi(req, res, parsedUrl) {
     const customMsg = String(body.commitMessage || "").trim();
 
     const data = await loadContentAsync();
-    const mediaCheck = scanLargeMediaFiles();
+    const mediaCheck = scanLargeMediaFiles(data);
     if (commitAndPush && mediaCheck.blockers.length) {
       return sendJson(res, 413, {
         error: "One or more local media files exceed GitHub's 100 MB limit (95 MB safe cap).",
@@ -2849,8 +3613,11 @@ async function handleApi(req, res, parsedUrl) {
         diagnosticState = "storage_failure";
         diagnosticLabel = diag.error || "Blob storage connection failed.";
       } else if (!aggregationOk) {
-        diagnosticState = "read_aggregation_failure";
-        diagnosticLabel = aggregationError || "Analytics read or aggregation failure.";
+        const isBlobQuota = /403|blocked|suspend|quota/i.test(aggregationError || "");
+        diagnosticState = isBlobQuota ? "blob_quota_restricted" : "read_aggregation_failure";
+        diagnosticLabel = isBlobQuota
+          ? "Analytics Blob storage is temporarily quota-restricted (HTTP 403). Video uploads, drafts & GitHub publishing remain fully functional."
+          : (aggregationError || "Analytics read or aggregation failure.");
       } else if (studentCheck.checked && !studentCheck.ok) {
         diagnosticState = "student_api_failure";
         diagnosticLabel = studentCheck.detail || "Student tracking API check failed.";
@@ -2913,7 +3680,25 @@ async function handleApi(req, res, parsedUrl) {
       }
       return sendJson(res, 200, report);
     } catch (err) {
-      return sendJson(res, err.status || 500, { error: err.message || "Failed to generate analytics report." });
+      const msg = (err && err.message) || "Failed to generate analytics report.";
+      if ((err && (err.status === 403 || err.code === "blob_store_blocked")) || /403|blocked|suspend|quota/i.test(msg)) {
+        const range = parsedUrl.searchParams.get("range") || "30d";
+        return sendJson(res, 200, {
+          unavailable: true,
+          unavailableReason: "Analytics storage (Vercel Blob) is temporarily unavailable due to quota restrictions (HTTP 403). Video uploads, drafts, and GitHub publishing remain fully functional.",
+          range,
+          timezone: "Asia/Kolkata",
+          updatedAt: new Date().toISOString(),
+          storage: analyticsStore.getStorageStatus(),
+          classes: [],
+          terms: [],
+          chapters: [],
+          videos: [],
+          difficulty: {},
+          languages: {}
+        });
+      }
+      return sendJson(res, err.status || 500, { error: msg });
     }
   }
 
