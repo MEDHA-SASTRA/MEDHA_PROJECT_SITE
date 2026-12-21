@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-21T13:08:38.241Z",
-  "publishedAt": "2026-12-21T13:08:38.241Z",
+  "updatedAt": "2026-12-21T13:08:42.870Z",
+  "publishedAt": "2026-12-21T13:08:42.870Z",
   "hasUnpublishedChanges": false,
   "classes": [
     {
@@ -1940,6 +1940,13 @@
     ]
   },
   "publishLog": [
+    {
+      "id": "pub-mxxajmk6-dcefc9",
+      "publishedAt": "2026-12-21T13:08:42.870Z",
+      "summary": "the balance video uploaded",
+      "gitCommitted": true,
+      "gitPushed": true
+    },
     {
       "id": "pub-mxxajizl-b7e9cf",
       "publishedAt": "2026-12-21T13:08:38.241Z",
