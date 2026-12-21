@@ -3311,32 +3311,55 @@
     $("#diagSelectedRange").textContent = rangeDisplayLabel(appState.analytics.range, r);
     $("#diagLastRefresh").textContent = analyticsLastRefreshAt ? formatDate(analyticsLastRefreshAt) : "Not refreshed yet";
 
+    const syncEl = $("#diagLastSync");
+    if (syncEl) {
+      if (d && !d.storageConnected && d.storage) {
+        syncEl.textContent = "Failed (Storage Error)";
+      } else if (r && r.unavailable) {
+        syncEl.textContent = "Unavailable (Storage Error)";
+      } else if (r && r.cacheMeta) {
+        syncEl.textContent = r.cacheMeta.cached
+          ? `Cached (${fmtDuration(r.cacheMeta.cacheAgeSec || 0)} ago)`
+          : "Live Sync OK";
+      } else {
+        syncEl.textContent = d && d.storageConnected ? "Connected (Sync Ready)" : "Pending";
+      }
+    }
+
     if (!d) return;
     $("#diagStorageType").textContent = (d.storage && d.storage.label) || "Unknown";
     $("#diagLastEvent").textContent = d.lastEventAt ? formatDate(d.lastEventAt) : "None recorded yet";
     $("#diagTotalEvents").textContent = Number.isFinite(d.totalStoredEvents) ? fmtNum(d.totalStoredEvents) : "Unavailable";
 
-    const st = d.diagnosticState || "unable_to_verify";
+    const st = d.diagnosticState || "storage_unavailable";
     if (st === "connected_receiving") {
       badge.className = "tag tag-pub";
-      badge.textContent = "Connected & Receiving";
-      $("#diagConnStatus").textContent = "Healthy (Storage + Events OK)";
-    } else if (st === "connected_empty") {
+      badge.textContent = "Connected and Receiving";
+      $("#diagConnStatus").textContent = "Connected and Receiving (Storage + Events OK)";
+    } else if (st === "connected_empty" || st === "connected_no_recent") {
       badge.className = "tag tag-info";
-      badge.textContent = "Connected (0 Events)";
-      $("#diagConnStatus").textContent = d.studentCheck && d.studentCheck.ok ? "Storage + Student API OK" : "Storage Connected";
-    } else if (st === "student_api_failure") {
+      badge.textContent = "Connected — No Recent Events";
+      $("#diagConnStatus").textContent = d.studentCheck && d.studentCheck.ok ? "Storage + Student API OK (0 Events)" : "Connected — No Recent Events";
+    } else if (st === "sync_pending") {
+      badge.className = "tag tag-storage-pending";
+      badge.textContent = "Synchronization Pending";
+      $("#diagConnStatus").textContent = "Synchronization Pending";
+    } else if (st === "invalid_config" || st === "config_missing") {
       badge.className = "tag tag-draft";
-      badge.textContent = "Student API Issue";
-      $("#diagConnStatus").textContent = "Student Tracking Error";
-    } else if (st === "storage_failure" || st === "read_aggregation_failure" || st === "invalid_config") {
+      badge.textContent = "Storage Configuration Missing";
+      $("#diagConnStatus").textContent = "Storage Configuration Missing";
+    } else if (st === "auth_failed") {
       badge.className = "tag tag-draft";
-      badge.textContent = st === "invalid_config" ? "Configuration Missing" : "Storage Error";
-      $("#diagConnStatus").textContent = "Connection Failed";
+      badge.textContent = "Authentication Failed";
+      $("#diagConnStatus").textContent = "Authentication Failed";
+    } else if (st === "rate_limited") {
+      badge.className = "tag tag-storage-pending";
+      badge.textContent = "API Rate Limited";
+      $("#diagConnStatus").textContent = d.retryAfterSec ? `Rate Limited (Retry ${d.retryAfterSec}s)` : "API Rate Limited";
     } else {
-      badge.className = "tag tag-info";
-      badge.textContent = "Verify Live URL";
-      $("#diagConnStatus").textContent = d.storageConnected ? "Admin Storage OK" : "Unverified";
+      badge.className = "tag tag-draft";
+      badge.textContent = "Storage Unavailable";
+      $("#diagConnStatus").textContent = st === "student_api_failure" ? "Student API Unavailable" : "Storage Unavailable";
     }
     msg.textContent = d.diagnosticLabel || "Analytics connection status updated.";
   }
@@ -3350,7 +3373,7 @@
     try {
       const diag = await api(`/api/analytics/diagnostics?verifyStudent=${verifyStudent ? "1" : "0"}`);
       renderAnalyticsDiagnosticsPanel(diag, appState.analytics.report);
-      if (diag.diagnosticState === "student_api_failure" || diag.diagnosticState === "storage_failure" || diag.diagnosticState === "invalid_config") {
+      if (["student_api_failure", "storage_failure", "invalid_config", "auth_failed", "rate_limited"].includes(diag.diagnosticState)) {
         toast(diag.diagnosticLabel, "err");
       } else if (showToast) {
         toast(diag.diagnosticLabel, "ok");
@@ -3444,8 +3467,12 @@
       renderAnalyticsReportContent();
     };
 
+    let lastManualRefreshMs = 0;
     $("#analyticsRefreshBtn").onclick = () => {
-      loadAnalyticsReport();
+      const nowMs = Date.now();
+      const force = (nowMs - lastManualRefreshMs) > 5000;
+      if (force) lastManualRefreshMs = nowMs;
+      loadAnalyticsReport(force);
       runAnalyticsDiagnostics(false, false);
     };
 
@@ -3456,11 +3483,11 @@
     bindAnalyticsControls();
     syncAnalyticsDatePills(appState.analytics.range);
     populateAnalyticsDropdowns();
-    loadAnalyticsReport();
+    loadAnalyticsReport(false);
     runAnalyticsDiagnostics(true, false);
   }
 
-  async function loadAnalyticsReport() {
+  async function loadAnalyticsReport(forceRefresh = false) {
     const ana = appState.analytics;
     const seq = ++ana.reqSeq;
     ana.loading = true;
@@ -3476,6 +3503,7 @@
         level: ana.levelFilter,
         language: ana.languageFilter || "all"
       });
+      if (forceRefresh) qs.set("refresh", "1");
       const report = await api(`/api/analytics/summary?${qs.toString()}`);
       if (seq !== ana.reqSeq) return;
       ana.report = report;
@@ -3536,16 +3564,24 @@
     if (report.unavailable) {
       body.hidden = true;
       $("#analyticsUpdatedText").textContent = `Analytics storage unavailable${rangeText}${storageLabel} · ${tz}`;
-      banner.innerHTML = `<div class="alert-box alert-danger"><strong>Analytics Temporarily Unavailable:</strong> ${esc(report.unavailableReason || report.error || "Private Blob quota exhausted. Analytics storage cannot be read right now.")}</div>`;
+      banner.innerHTML = `<div class="alert-box alert-danger"><strong>Analytics Unavailable:</strong> ${esc(report.unavailableReason || report.error || "Analytics storage cannot be read right now.")}</div>`;
       return;
     }
-    $("#analyticsUpdatedText").textContent = `Last updated: ${formatDate(report.updatedAt)}${rangeText}${storageLabel} · ${tz}`;
+    const cacheTag = report.cacheMeta
+      ? (report.cacheMeta.cached ? ` · Cached (${fmtDuration(report.cacheMeta.cacheAgeSec || 0)} ago)` : " · Live")
+      : "";
+    $("#analyticsUpdatedText").textContent = `Last synced: ${formatDate((report.cacheMeta && report.cacheMeta.syncedAt) || report.updatedAt)}${cacheTag}${rangeText}${storageLabel} · ${tz}`;
 
     const s = report.summary || {};
     const totalActivity = (s.totalVisits || 0) + (s.totalClassOpens || 0) + (s.totalChapterOpens || 0) + (s.totalVideoClicks || 0) + (s.totalVideosPlayed || 0);
-    banner.innerHTML = totalActivity === 0
-      ? `<div class="alert-box alert-warn">No analytics events recorded yet for this date range and filter selection.</div>`
-      : "";
+    const alerts = [];
+    if (report.storage && report.storage.mode === "github-analytics" && !report.historicalMigrated) {
+      alerts.push(`<div class="alert-box alert-info" style="margin-bottom:10px"><strong>Historical Analytics Notice:</strong> Earlier Vercel Blob analytics are temporarily unavailable until Blob migration finishes. Live GitHub-backed analytics remain active below.</div>`);
+    }
+    if (totalActivity === 0) {
+      alerts.push(`<div class="alert-box alert-warn">No analytics events recorded yet for this date range and filter selection.</div>`);
+    }
+    banner.innerHTML = alerts.join("");
     body.hidden = false;
 
     renderAnalyticsKpis(report.summary || {}, Boolean(report.filtered));
@@ -3560,12 +3596,12 @@
   function renderAnalyticsKpis(s, isFiltered = false) {
     const siteWideNote = isFiltered ? " (Site-wide)" : "";
     const cards = [
-      { lbl: "Total Website Visits", val: fmtNum(s.totalVisits), sub: `Recorded student visits${siteWideNote}` },
-      { lbl: "Unique Visitors", val: fmtNum(s.uniqueVisitors), sub: `Privacy-safe anonymous IDs${siteWideNote}` },
+      { lbl: "Total Website Visits", val: fmtNum(s.totalVisits), sub: `${fmtNum(s.totalPageViews !== undefined ? s.totalPageViews : s.totalVisits)} page views${siteWideNote}` },
+      { lbl: "Estimated Unique Visitors", val: fmtNum(s.uniqueVisitors), sub: `Anonymous estimate (deduplicated)${siteWideNote}` },
       { lbl: "Total Class Opens", val: fmtNum(s.totalClassOpens), sub: `${fmtNum(s.totalTermOpens)} term opens` },
       { lbl: "Total Chapter Opens", val: fmtNum(s.totalChapterOpens), sub: "Chapter expansions" },
       { lbl: "Total Video Clicks", val: fmtNum(s.totalVideoClicks), sub: "Video modal clicks" },
-      { lbl: "Total Videos Played", val: fmtNum(s.totalVideosPlayed), sub: "Actual playback sessions" },
+      { lbl: "Total Videos Played", val: fmtNum(s.totalVideosPlayed), sub: `${fmtNum(s.totalVideoCompletes || 0)} completions` },
       { lbl: "Total Watch Hours", val: fmtHours(s.totalWatchSeconds), sub: `${fmtDuration(s.totalWatchSeconds)} active total` },
       { lbl: "Average Watch Time", val: fmtDuration(s.avgWatchSeconds), sub: "Per playback session" }
     ];

@@ -16,7 +16,7 @@ function loadBundledContentSafe() {
   return null;
 }
 
-const TRACK_ACTIONS = new Set(["visit", "class", "term", "chapter", "video-click", "watch-time"]);
+const TRACK_ACTIONS = new Set(["batch", "visit", "class", "term", "chapter", "video-click", "watch-time"]);
 const REPORT_ACTIONS = new Set(["summary", "classes", "chapters", "videos"]);
 
 function getClientIp(req) {
@@ -49,7 +49,7 @@ function isAuthorizedReportRequest(req) {
   return false;
 }
 
-async function parsePayload(req) {
+async function parsePayload(req, maxBytes = 32 * 1024) {
   if (req.body && typeof req.body === "object" && !Buffer.isBuffer(req.body)) {
     return req.body;
   }
@@ -61,7 +61,7 @@ async function parsePayload(req) {
     let size = 0;
     req.on("data", chunk => {
       size += chunk.length;
-      if (size > 16 * 1024) {
+      if (size > maxBytes) {
         const err = new Error("Payload too large.");
         err.status = 413;
         reject(err);
@@ -103,6 +103,9 @@ module.exports = async function handler(req, res) {
       return send(res, healthy ? 200 : 503, {
         ok: healthy,
         storageConnected: Boolean(diag.storageConnected),
+        diagnosticCode: diag.diagnosticCode || (healthy ? "connected" : "storage_unavailable"),
+        retryAfterSec: diag.retryAfterSec || null,
+        historicalMigrated: Boolean(diag.historicalMigrated),
         storage: {
           mode: diag.storage && diag.storage.mode,
           label: diag.storage && diag.storage.label,
@@ -115,22 +118,30 @@ module.exports = async function handler(req, res) {
         error: diag.error || (chaptersCount === 0 ? "Student catalog content.json could not be loaded." : null)
       });
     } catch (err) {
-      return send(res, 500, { ok: false, storageConnected: false, error: err.message || "Analytics health check failed." });
+      return send(res, 500, { ok: false, storageConnected: false, diagnosticCode: "storage_unavailable", error: err.message || "Analytics health check failed." });
     }
   }
 
   if (req.method === "POST" && TRACK_ACTIONS.has(action)) {
     const ip = getClientIp(req);
     if (!store.checkRateLimit(ip)) {
-      return send(res, 429, { error: "Rate limit exceeded. Please slow down." });
+      res.setHeader("Retry-After", "60");
+      return send(res, 429, { error: "Rate limit exceeded. Please slow down.", code: "rate_limited", retryAfterSec: 60 });
     }
     try {
-      const payload = await parsePayload(req);
+      const payload = await parsePayload(req, action === "batch" ? 32 * 1024 : 16 * 1024);
       const content = loadBundledContentSafe();
-      const result = await store.recordEvent(action, payload, { content });
+      const result = action === "batch"
+        ? await store.recordBatch(payload, { content })
+        : await store.recordEvent(action, payload, { content });
       return send(res, 200, result);
     } catch (err) {
-      return send(res, err.status || 400, { error: err.message || "Analytics tracking error." });
+      if (err && err.retryAfterSec) res.setHeader("Retry-After", String(err.retryAfterSec));
+      return send(res, err.status || 400, {
+        error: err.message || "Analytics tracking error.",
+        ...(err && err.code ? { code: err.code } : {}),
+        ...(err && err.retryAfterSec ? { retryAfterSec: err.retryAfterSec } : {})
+      });
     }
   }
 
@@ -145,9 +156,10 @@ module.exports = async function handler(req, res) {
       const chapter = urlObj.searchParams.get("chapter") || "all";
       const level = urlObj.searchParams.get("level") || "all";
       const language = urlObj.searchParams.get("language") || "all";
+      const forceRefresh = urlObj.searchParams.get("refresh") === "1";
       const content = loadBundledContentSafe();
 
-      const report = await store.buildAnalyticsReport({ range, cls, term, chapter, level, language, content });
+      const report = await store.buildAnalyticsReport({ range, cls, term, chapter, level, language, forceRefresh, content });
       if (action === "classes") {
         return send(res, 200, { range: report.range, timezone: report.timezone, startDate: report.startDate, endDate: report.endDate, earliestDate: report.earliestDate, latestDate: report.latestDate, updatedAt: report.updatedAt, storage: report.storage, classes: report.classes });
       }

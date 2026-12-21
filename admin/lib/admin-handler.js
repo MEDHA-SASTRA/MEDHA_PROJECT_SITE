@@ -1608,7 +1608,7 @@ async function handleApi(req, res, parsedUrl) {
   const TRACK_PREFIX = "/api/analytics/";
   if (method === "POST" && pathname.startsWith(TRACK_PREFIX)) {
     const action = pathname.slice(TRACK_PREFIX.length);
-    if (["visit", "class", "term", "chapter", "video-click", "watch-time"].includes(action)) {
+    if (["batch", "visit", "class", "term", "chapter", "video-click", "watch-time"].includes(action)) {
       const origin = req.headers.origin;
       const hostHeader = req.headers.host;
       if (origin && hostHeader) {
@@ -1622,14 +1622,23 @@ async function handleApi(req, res, parsedUrl) {
       }
       const ip = (req.headers["x-forwarded-for"] || "").split(",")[0].trim() || (req.socket && req.socket.remoteAddress) || "local";
       if (!analyticsStore.checkRateLimit(ip)) {
-        return sendJson(res, 429, { error: "Analytics rate limit exceeded." });
+        res.setHeader("Retry-After", "60");
+        return sendJson(res, 429, { error: "Analytics rate limit exceeded.", code: "rate_limited", retryAfterSec: 60 });
       }
       try {
-        const body = await readJsonBody(req, 16 * 1024);
-        const result = await analyticsStore.recordEvent(action, body, { content: await loadContentAsync() });
+        const body = await readJsonBody(req, action === "batch" ? 32 * 1024 : 16 * 1024);
+        const content = await loadContentAsync();
+        const result = action === "batch"
+          ? await analyticsStore.recordBatch(body, { content })
+          : await analyticsStore.recordEvent(action, body, { content });
         return sendJson(res, 200, result);
       } catch (err) {
-        return sendJson(res, err.status || 400, { error: err.message || "Invalid analytics payload." });
+        if (err && err.retryAfterSec) res.setHeader("Retry-After", String(err.retryAfterSec));
+        return sendJson(res, (err && err.status) || 400, {
+          error: (err && err.message) || "Invalid analytics payload.",
+          ...(err && err.code ? { code: err.code } : {}),
+          ...(err && err.retryAfterSec ? { retryAfterSec: err.retryAfterSec } : {})
+        });
       }
     }
   }
@@ -3604,32 +3613,44 @@ function readRawChunkBody(req, maxBytes) {
         };
       }
 
-      let diagnosticState = "unable_to_verify";
-      let diagnosticLabel = "Unable to verify full connection.";
+      let diagnosticState = "storage_unavailable";
+      let diagnosticLabel = "Storage unavailable.";
       if (!diag.storage.persistent) {
         diagnosticState = "invalid_config";
-        diagnosticLabel = diag.storage.error || "Persistent storage is not configured.";
+        diagnosticLabel = diag.storage.error || "Storage configuration missing.";
       } else if (!diag.storageConnected) {
-        diagnosticState = "storage_failure";
-        diagnosticLabel = diag.error || "Blob storage connection failed.";
+        const dCode = diag.diagnosticCode || "";
+        if (dCode === "auth_failed") {
+          diagnosticState = "auth_failed";
+          diagnosticLabel = diag.error || "GitHub analytics authentication failed.";
+        } else if (dCode === "rate_limited") {
+          diagnosticState = "rate_limited";
+          diagnosticLabel = diag.error || "GitHub analytics API rate limited.";
+        } else if (dCode === "config_missing") {
+          diagnosticState = "invalid_config";
+          diagnosticLabel = diag.error || "Storage configuration missing.";
+        } else {
+          diagnosticState = "storage_failure";
+          diagnosticLabel = diag.error || "Analytics storage connection unavailable.";
+        }
       } else if (!aggregationOk) {
-        const isBlobQuota = /403|blocked|suspend|quota/i.test(aggregationError || "");
-        diagnosticState = isBlobQuota ? "blob_quota_restricted" : "read_aggregation_failure";
-        diagnosticLabel = isBlobQuota
-          ? "Analytics Blob storage is temporarily quota-restricted (HTTP 403). Video uploads, drafts & GitHub publishing remain fully functional."
-          : (aggregationError || "Analytics read or aggregation failure.");
+        const isRate = /rate limit|429/i.test(aggregationError || "");
+        const isAuth = /authentication|bad credentials|401/i.test(aggregationError || "");
+        const isBlobQuota = /403|blocked|suspend|quota/i.test(aggregationError || "") && diag.storage.mode === "vercel-blob";
+        diagnosticState = isRate ? "rate_limited" : isAuth ? "auth_failed" : isBlobQuota ? "blob_quota_restricted" : "storage_failure";
+        diagnosticLabel = aggregationError || "Analytics read or aggregation failure.";
       } else if (studentCheck.checked && !studentCheck.ok) {
         diagnosticState = "student_api_failure";
-        diagnosticLabel = studentCheck.detail || "Student tracking API check failed.";
+        diagnosticLabel = studentCheck.detail || "Student tracking API synchronization check failed.";
       } else if (IS_VERCEL && !cfg.liveUrl && diag.totalStoredEvents === 0) {
-        diagnosticState = "unable_to_verify";
-        diagnosticLabel = "Admin Blob storage is healthy (0 events), but Live Student URL is not configured to verify student tracking API.";
+        diagnosticState = "sync_pending";
+        diagnosticLabel = "Storage connected, waiting for Student LIVE_URL verification or first events.";
       } else if (diag.totalStoredEvents > 0) {
         diagnosticState = "connected_receiving";
-        diagnosticLabel = "Connected and receiving analytics events.";
+        diagnosticLabel = "Connected and receiving batched analytics events.";
       } else {
         diagnosticState = "connected_empty";
-        diagnosticLabel = "Connected to storage and tracking API, no student events recorded yet.";
+        diagnosticLabel = "Connected to analytics repository; no recent events recorded yet.";
       }
 
       return sendJson(res, 200, {
@@ -3658,6 +3679,7 @@ function readRawChunkBody(req, maxBytes) {
       const chapter = parsedUrl.searchParams.get("chapter") || "all";
       const level = parsedUrl.searchParams.get("level") || "all";
       const language = parsedUrl.searchParams.get("language") || "all";
+      const forceRefresh = parsedUrl.searchParams.get("refresh") === "1";
 
       const report = await analyticsStore.buildAnalyticsReport({
         range,
@@ -3666,26 +3688,33 @@ function readRawChunkBody(req, maxBytes) {
         chapter,
         level,
         language,
+        forceRefresh,
         content: await loadContentAsync()
       });
 
       if (pathname === "/api/analytics/classes") {
-        return sendJson(res, 200, { range: report.range, timezone: report.timezone, startDate: report.startDate, endDate: report.endDate, updatedAt: report.updatedAt, storage: report.storage, classes: report.classes });
+        return sendJson(res, 200, { range: report.range, timezone: report.timezone, startDate: report.startDate, endDate: report.endDate, updatedAt: report.updatedAt, cacheMeta: report.cacheMeta, storage: report.storage, classes: report.classes });
       }
       if (pathname === "/api/analytics/chapters") {
-        return sendJson(res, 200, { range: report.range, timezone: report.timezone, startDate: report.startDate, endDate: report.endDate, updatedAt: report.updatedAt, storage: report.storage, chapters: report.chapters });
+        return sendJson(res, 200, { range: report.range, timezone: report.timezone, startDate: report.startDate, endDate: report.endDate, updatedAt: report.updatedAt, cacheMeta: report.cacheMeta, storage: report.storage, chapters: report.chapters });
       }
       if (pathname === "/api/analytics/videos") {
-        return sendJson(res, 200, { range: report.range, timezone: report.timezone, startDate: report.startDate, endDate: report.endDate, updatedAt: report.updatedAt, storage: report.storage, videos: report.videos, difficulty: report.difficulty, languages: report.languages });
+        return sendJson(res, 200, { range: report.range, timezone: report.timezone, startDate: report.startDate, endDate: report.endDate, updatedAt: report.updatedAt, cacheMeta: report.cacheMeta, storage: report.storage, videos: report.videos, difficulty: report.difficulty, languages: report.languages });
       }
       return sendJson(res, 200, report);
     } catch (err) {
       const msg = (err && err.message) || "Failed to generate analytics report.";
-      if ((err && (err.status === 403 || err.code === "blob_store_blocked")) || /403|blocked|suspend|quota/i.test(msg)) {
+      const eCode = (err && err.code) || "";
+      const isExpectedStorageUnavailable = ["config_missing", "auth_failed", "rate_limited", "storage_unavailable", "blob_store_blocked"].includes(eCode) ||
+        [401, 403, 429, 503].includes(Number(err && err.status)) ||
+        /403|blocked|suspend|quota|rate limit|authentication|not configured/i.test(msg);
+      if (isExpectedStorageUnavailable) {
         const range = parsedUrl.searchParams.get("range") || "30d";
         return sendJson(res, 200, {
           unavailable: true,
-          unavailableReason: "Analytics storage (Vercel Blob) is temporarily unavailable due to quota restrictions (HTTP 403). Video uploads, drafts, and GitHub publishing remain fully functional.",
+          unavailableCode: eCode || "storage_unavailable",
+          unavailableReason: msg,
+          retryAfterSec: (err && err.retryAfterSec) || null,
           range,
           timezone: "Asia/Kolkata",
           updatedAt: new Date().toISOString(),

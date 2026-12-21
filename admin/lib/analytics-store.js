@@ -3,6 +3,7 @@
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+const githubAnalytics = require("./github-analytics");
 
 // Works identically whether mounted at <repo>/lib or <repo>/admin/lib
 const ROOT_DIR = fs.existsSync(path.resolve(__dirname, "..", "..", "data"))
@@ -80,20 +81,42 @@ function isVercelRuntime() {
 }
 
 function getStorageStatus() {
+  const gh = githubAnalytics.getAnalyticsRepoConfig();
+  if (gh.enabled) {
+    return {
+      mode: "github-analytics",
+      persistent: true,
+      ownerRepo: gh.ownerRepo,
+      branch: gh.branch,
+      label: `Private GitHub Repository (${gh.ownerRepo})`
+    };
+  }
+  if (gh.configured || gh.sameAsMain) {
+    return {
+      mode: "unconfigured-vercel",
+      persistent: false,
+      code: "config_missing",
+      label: "Storage Configuration Missing",
+      error: gh.sameAsMain
+        ? "GITHUB_ANALYTICS_REPO cannot match GITHUB_REPO. Configure a separate private GitHub repository for analytics."
+        : "Private GitHub analytics storage is incomplete. Set GITHUB_ANALYTICS_REPO, GITHUB_ANALYTICS_BRANCH, and GITHUB_ANALYTICS_TOKEN."
+    };
+  }
   const redis = getRedisConfig();
   if (redis.enabled) {
     return { mode: "upstash-redis", persistent: true, label: "Upstash Redis / Vercel KV (Persistent)" };
   }
   const blob = getBlobConfig();
-  if (blob.enabled) {
-    return { mode: "vercel-blob", persistent: true, label: "Private Vercel Blob Storage (Persistent)" };
+  if (process.env.MEDHA_ALLOW_LEGACY_BLOB_ANALYTICS === "1" && blob.enabled) {
+    return { mode: "vercel-blob", persistent: true, label: "Private Vercel Blob Storage (Legacy Opt-In)" };
   }
   if (isVercelRuntime()) {
     return {
       mode: "unconfigured-vercel",
       persistent: false,
-      label: "Persistent Storage Not Configured",
-      error: "Vercel serverless filesystem is ephemeral. Set BLOB_READ_WRITE_TOKEN (or UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN) in Vercel Environment Variables."
+      code: "config_missing",
+      label: "Storage Configuration Missing",
+      error: "Configure GITHUB_ANALYTICS_REPO, GITHUB_ANALYTICS_BRANCH, and GITHUB_ANALYTICS_TOKEN in Vercel Environment Variables."
     };
   }
   return { mode: "local-json", persistent: true, label: `Local JSON (${path.relative(ROOT_DIR, getAnalyticsFilePath()).replace(/\\/g, "/")})` };
@@ -192,8 +215,10 @@ const rateBuckets = new Map();
 
 const MAX_SEEN_SIZE = 10000;
 const EVENT_TTL_MS = 24 * 60 * 60 * 1000;
-const MAX_BATCH_SECONDS = 120;
+const MAX_BATCH_SECONDS = 1800;
 const MAX_SESSION_SECONDS = 14400;
+const REPORT_CACHE_TTL_MS = 5 * 60 * 1000;
+const reportDaysCache = new Map();
 
 function checkRateLimit(ip, maxPerMinute = 150) {
   const key = String(ip || "unknown");
@@ -264,16 +289,9 @@ function emptyStore() {
 
 function ensureDayBucket(store, day) {
   if (!store.days[day]) {
-    store.days[day] = {
-      visits: 0,
-      visitors: [],
-      classOpens: {},
-      termOpens: {},
-      chapterOpens: {},
-      videoClicks: {},
-      videoSessions: {},
-      videoWatchSec: {}
-    };
+    store.days[day] = githubAnalytics.createEmptyDayBucket(day);
+  } else {
+    store.days[day] = githubAnalytics.normalizeDayBucket(day, store.days[day]);
   }
   return store.days[day];
 }
@@ -699,12 +717,89 @@ function pairsToObject(arr, asFloat = false) {
   return out;
 }
 
-async function readAllDaysStore(startDate, endDate) {
+function enumerateIstDatesBetween(startDate, endDate) {
+  const out = [];
+  if (!startDate || !endDate || startDate > endDate) return out;
+  let cur = startDate;
+  let guard = 0;
+  while (cur <= endDate && guard < 400) {
+    out.push(cur);
+    cur = addIstDays(cur, 1);
+    guard += 1;
+  }
+  return out;
+}
+
+async function readAllDaysStore(startDate, endDate, { forceRefresh = false } = {}) {
   const status = getStorageStatus();
   if (!status.persistent) {
     const err = new Error(status.error);
     err.status = 503;
+    err.code = status.code || "config_missing";
     throw err;
+  }
+
+  if (status.mode === "github-analytics") {
+    const cacheKey = `${status.ownerRepo}::${startDate || "all"}::${endDate || "all"}`;
+    const cached = !forceRefresh ? reportDaysCache.get(cacheKey) : null;
+    if (cached && (Date.now() - cached.cachedAtMs) < REPORT_CACHE_TTL_MS) {
+      return {
+        ...cached.store,
+        cacheMeta: {
+          cached: true,
+          source: "cache",
+          cachedAt: cached.cachedAtIso,
+          syncedAt: cached.cachedAtIso,
+          cacheAgeSec: Math.max(0, Math.round((Date.now() - cached.cachedAtMs) / 1000))
+        }
+      };
+    }
+
+    const ghCfg = githubAnalytics.getAnalyticsRepoConfig();
+    const out = emptyStore();
+    let historicalMigrated = false;
+
+    try {
+      const lifeRes = await githubAnalytics.readAnalyticsFileWithSha(ghCfg, githubAnalytics.LIFETIME_PATH);
+      if (lifeRes.exists && lifeRes.data) {
+        historicalMigrated = Boolean(lifeRes.data.historicalMigrated);
+      }
+    } catch (lifeErr) {
+      if (lifeErr && (lifeErr.code === "auth_failed" || lifeErr.code === "rate_limited")) throw lifeErr;
+    }
+
+    if (startDate && endDate) {
+      const daysWanted = enumerateIstDatesBetween(startDate, endDate);
+      out.days = await githubAnalytics.readDailyBucketsRange(ghCfg, daysWanted);
+    } else {
+      const tree = await githubAnalytics.listRepoAnalyticsTree(ghCfg);
+      const dayList = [];
+      for (const ent of tree) {
+        if (!ent || ent.type !== "blob" || !ent.path) continue;
+        const m = String(ent.path).match(/^analytics\/daily\/(\d{4})\/(\d{2})\/(\d{2})\.json$/);
+        if (m) {
+          const d = `${m[1]}-${m[2]}-${m[3]}`;
+          if ((!startDate || d >= startDate) && (!endDate || d <= endDate)) {
+            dayList.push(d);
+          }
+        }
+      }
+      out.days = await githubAnalytics.readDailyBucketsRange(ghCfg, dayList);
+    }
+
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    out.updatedAt = nowIso;
+    out.historicalMigrated = historicalMigrated;
+    out.cacheMeta = {
+      cached: false,
+      source: "live",
+      cachedAt: nowIso,
+      syncedAt: nowIso,
+      cacheAgeSec: 0
+    };
+    reportDaysCache.set(cacheKey, { store: out, cachedAtMs: nowMs, cachedAtIso: nowIso });
+    return out;
   }
 
   if (status.mode === "upstash-redis") {
@@ -758,30 +853,278 @@ async function readAllDaysStore(startDate, endDate) {
 }
 
 /* ---- Validated Tracking Writers ---- */
-async function recordEvent(action, payload, { content, now } = {}) {
-  const status = getStorageStatus();
-  if (!status.persistent) {
-    const err = new Error(status.error);
-    err.status = 503;
-    throw err;
-  }
-
-  const body = payload && typeof payload === "object" ? payload : {};
-  const catalog = buildCatalogIndex(readContentSafe(content));
-  const day = istDateKey(now || new Date());
-  const eventId = typeof body.eventId === "string" && /^[A-Za-z0-9_:-]{6,100}$/.test(body.eventId.trim())
+function validateEventItem(action, body, catalog) {
+  const eventId = typeof body.eventId === "string" && /^[A-Za-z0-9_.:-]{6,100}$/.test(body.eventId.trim())
     ? body.eventId.trim()
     : "";
 
   if (action === "visit") {
     const vHash = hashVisitorId(body.visitorId);
     if (!vHash) {
-      const err = new Error("Invalid anonymous visitorId.");
-      err.status = 400;
-      throw err;
+      throw Object.assign(new Error("Invalid anonymous visitorId."), { status: 400 });
     }
     const countVisit = body.countVisit !== false;
-    if (eventId && markSeenLocal(`visit:${eventId}`)) return { ok: true, deduplicated: true };
+    const countPageView = body.pageView !== false;
+    return { action, eventId, dedupeKey: eventId ? `visit:${eventId}` : "", vHash, countVisit, countPageView };
+  }
+
+  if (action === "class") {
+    const clsNum = body.cls !== undefined ? Number(body.cls) : Number(String(body.classId || "").replace(/^class-/, ""));
+    if (!Number.isFinite(clsNum) || !catalog.classes.has(clsNum)) {
+      throw Object.assign(new Error("Unknown or invalid class."), { status: 400 });
+    }
+    return { action, eventId, dedupeKey: eventId ? `cls:${eventId}` : "", clsNum };
+  }
+
+  if (action === "term") {
+    const clsNum = Number(body.cls);
+    const rawTerm = String(body.termKey !== undefined ? body.termKey : (body.termId || "")).replace(/^class-\d+-term-/, "");
+    const tKey = `${clsNum}::${rawTerm}`;
+    if (!Number.isFinite(clsNum) || !catalog.terms.has(tKey)) {
+      throw Object.assign(new Error("Unknown or invalid class/term."), { status: 400 });
+    }
+    return { action, eventId, dedupeKey: eventId ? `term:${eventId}` : "", clsNum, tKey };
+  }
+
+  if (action === "chapter") {
+    const chapterId = String(body.chapterId || "").trim();
+    if (!chapterId || !catalog.chapters.has(chapterId)) {
+      throw Object.assign(new Error("Unknown or invalid chapterId."), { status: 400 });
+    }
+    return { action, eventId, dedupeKey: eventId ? `ch:${eventId}` : "", chapterId };
+  }
+
+  if (action === "video-click") {
+    const videoId = String(body.videoId || "").trim();
+    if (!videoId || !catalog.videos.has(videoId)) {
+      throw Object.assign(new Error("Unknown or invalid videoId."), { status: 400 });
+    }
+    const catVideo = catalog.videos.get(videoId);
+    const language = normalizeVideoLanguage(body.language, catVideo.language || "en");
+    return { action, eventId, dedupeKey: eventId ? `vc:${eventId}` : "", videoId, language };
+  }
+
+  if (action === "watch-time") {
+    const videoId = String(body.videoId || "").trim();
+    if (!videoId || !catalog.videos.has(videoId)) {
+      throw Object.assign(new Error("Unknown or invalid videoId."), { status: 400 });
+    }
+    const catVideo = catalog.videos.get(videoId);
+    const language = normalizeVideoLanguage(body.language, catVideo.language || "en");
+    const sessionId = String(body.sessionId || "").trim();
+    if (!/^[A-Za-z0-9_-]{6,80}$/.test(sessionId)) {
+      throw Object.assign(new Error("Invalid video sessionId."), { status: 400 });
+    }
+    const batchSeq = Number(body.batchSeq);
+    if (!Number.isInteger(batchSeq) || batchSeq < 0 || batchSeq > 50000) {
+      throw Object.assign(new Error("Invalid batchSeq."), { status: 400 });
+    }
+    const rawSec = Number(body.watchSeconds || 0);
+    if (!Number.isFinite(rawSec) || rawSec < 0 || rawSec > MAX_BATCH_SECONDS) {
+      throw Object.assign(new Error(`watchSeconds must be between 0 and ${MAX_BATCH_SECONDS}.`), { status: 400 });
+    }
+    const isNewSession = Boolean(body.isNewSession);
+    const completed = Boolean(body.completed);
+    const batchKey = `wt:${sessionId}:${batchSeq}:${isNewSession ? 1 : 0}:${completed ? 1 : 0}`;
+    return { action, eventId, dedupeKey: batchKey, videoId, language, sessionId, batchSeq, rawSec, isNewSession, completed };
+  }
+
+  throw Object.assign(new Error("Unsupported analytics action."), { status: 404 });
+}
+
+function applyValidatedEventToBucket(b, parsed, nowIso) {
+  b.lastEventAt = nowIso;
+  b.storedEventCount = Number(b.storedEventCount || 0) + 1;
+
+  if (parsed.action === "visit") {
+    if (parsed.countVisit) b.visits = Number(b.visits || 0) + 1;
+    if (parsed.countPageView) b.pageViews = Number(b.pageViews || 0) + 1;
+    if (!Array.isArray(b.visitors)) b.visitors = [];
+    if (!b.visitors.includes(parsed.vHash)) b.visitors.push(parsed.vHash);
+    return;
+  }
+  if (parsed.action === "class") {
+    const k = String(parsed.clsNum);
+    b.classOpens[k] = Number(b.classOpens[k] || 0) + 1;
+    return;
+  }
+  if (parsed.action === "term") {
+    b.termOpens[parsed.tKey] = Number(b.termOpens[parsed.tKey] || 0) + 1;
+    return;
+  }
+  if (parsed.action === "chapter") {
+    b.chapterOpens[parsed.chapterId] = Number(b.chapterOpens[parsed.chapterId] || 0) + 1;
+    return;
+  }
+  if (parsed.action === "video-click") {
+    b.videoClicks[parsed.videoId] = Number(b.videoClicks[parsed.videoId] || 0) + 1;
+    return;
+  }
+  if (parsed.action === "watch-time") {
+    const safeSec = parsed.rawSec > 0 ? clampSessionWatch(parsed.sessionId, parsed.rawSec) : 0;
+    if (parsed.isNewSession) {
+      b.videoSessions[parsed.videoId] = Number(b.videoSessions[parsed.videoId] || 0) + 1;
+    }
+    if (parsed.completed) {
+      if (!b.videoCompletes) b.videoCompletes = {};
+      b.videoCompletes[parsed.videoId] = Number(b.videoCompletes[parsed.videoId] || 0) + 1;
+    }
+    if (safeSec > 0) {
+      b.videoWatchSec[parsed.videoId] = Number((Number(b.videoWatchSec[parsed.videoId] || 0) + safeSec).toFixed(1));
+    }
+  }
+}
+
+async function recordBatch(payload, { content, now } = {}) {
+  const status = getStorageStatus();
+  if (!status.persistent) {
+    throw Object.assign(new Error(status.error), { status: 503, code: status.code || "config_missing" });
+  }
+
+  const body = payload && typeof payload === "object" ? payload : {};
+  const batchId = typeof body.batchId === "string" && /^[A-Za-z0-9_.:-]{6,96}$/.test(body.batchId.trim())
+    ? body.batchId.trim()
+    : "";
+  if (!batchId) {
+    throw Object.assign(new Error("Valid batchId is required for batch analytics."), { status: 400 });
+  }
+  if (!Array.isArray(body.events) || body.events.length === 0 || body.events.length > 60) {
+    throw Object.assign(new Error("Batch must contain between 1 and 60 events."), { status: 400 });
+  }
+
+  const catalog = buildCatalogIndex(readContentSafe(content));
+  const nowDate = now || new Date();
+  const defaultDay = istDateKey(nowDate);
+  const nowIso = nowDate instanceof Date ? nowDate.toISOString() : new Date(nowDate).toISOString();
+
+  const byDay = new Map();
+  for (const rawEv of body.events) {
+    if (!rawEv || typeof rawEv !== "object") {
+      throw Object.assign(new Error("Invalid event item in batch."), { status: 400 });
+    }
+    const action = String(rawEv.action || rawEv.type || "").trim().toLowerCase();
+    const parsed = validateEventItem(action, rawEv, catalog);
+    const evDay = (typeof rawEv.ts === "string" && !Number.isNaN(Date.parse(rawEv.ts)))
+      ? istDateKey(new Date(rawEv.ts))
+      : defaultDay;
+    if (!byDay.has(evDay)) byDay.set(evDay, []);
+    byDay.get(evDay).push(parsed);
+  }
+
+  if (markSeenLocal(`batch:${batchId}`)) {
+    return { ok: true, batchId, deduplicated: true, applied: 0 };
+  }
+
+  if (status.mode === "github-analytics") {
+    const ghCfg = githubAnalytics.getAnalyticsRepoConfig();
+    let totalApplied = 0;
+    let wasDup = false;
+
+    for (const [evDay, parsedEvents] of byDay.entries()) {
+      const dayRes = await githubAnalytics.coalesceDayMutation(ghCfg, evDay, bucket => {
+        if (Array.isArray(bucket.processedBatches) && bucket.processedBatches.includes(batchId)) {
+          return { mutated: false, response: { deduplicated: true, applied: 0 } };
+        }
+        // Keep updater pure so 409 optimistic concurrency retries apply deterministically from fresh SHA
+        const seenInBatch = new Set();
+        let applied = 0;
+        for (const p of parsedEvents) {
+          if (p.action === "watch-time" && !p.isNewSession && !p.completed && p.rawSec <= 0) continue;
+          if (p.dedupeKey) {
+            if (seenInBatch.has(p.dedupeKey)) continue;
+            seenInBatch.add(p.dedupeKey);
+          }
+          applyValidatedEventToBucket(bucket, p, nowIso);
+          applied += 1;
+        }
+        bucket.processedBatches = (bucket.processedBatches || []).concat(batchId).slice(-500);
+        return { mutated: true, response: { deduplicated: false, applied } };
+      });
+      if (dayRes && dayRes.deduplicated) wasDup = true;
+      totalApplied += Number((dayRes && dayRes.applied) || 0);
+    }
+
+    reportDaysCache.clear();
+    return { ok: true, batchId, deduplicated: wasDup && totalApplied === 0, applied: totalApplied };
+  }
+
+  // Fallback for local-json or non-GitHub test modes
+  if (status.mode === "local-json") {
+    let applied = 0;
+    let deduplicated = false;
+    await mutateLocalStore(store => {
+      for (const [evDay, parsedEvents] of byDay.entries()) {
+        const b = ensureDayBucket(store, evDay);
+        if (Array.isArray(b.processedBatches) && b.processedBatches.includes(batchId)) {
+          deduplicated = true;
+          continue;
+        }
+        for (const p of parsedEvents) {
+          if (p.action === "watch-time" && !p.isNewSession && !p.completed && p.rawSec <= 0) continue;
+          applyValidatedEventToBucket(b, p, nowIso);
+          applied += 1;
+        }
+        b.processedBatches = (b.processedBatches || []).concat(batchId).slice(-500);
+      }
+    });
+    return { ok: true, batchId, deduplicated: deduplicated && applied === 0, applied };
+  }
+
+  let applied = 0;
+  for (const rawEv of body.events) {
+    const action = String(rawEv.action || rawEv.type || "").trim().toLowerCase();
+    await recordEvent(action, rawEv, { content, now: nowDate });
+    applied += 1;
+  }
+  return { ok: true, batchId, deduplicated: false, applied };
+}
+
+async function recordEvent(action, payload, { content, now } = {}) {
+  const status = getStorageStatus();
+  if (!status.persistent) {
+    const err = new Error(status.error);
+    err.status = 503;
+    err.code = status.code || "config_missing";
+    throw err;
+  }
+
+  const body = payload && typeof payload === "object" ? payload : {};
+  const catalog = buildCatalogIndex(readContentSafe(content));
+  const nowDate = now || new Date();
+  const day = istDateKey(nowDate);
+  const nowIso = nowDate instanceof Date ? nowDate.toISOString() : new Date(nowDate).toISOString();
+  const parsed = validateEventItem(action, body, catalog);
+
+  if (parsed.action === "watch-time" && !parsed.isNewSession && !parsed.completed && parsed.rawSec <= 0) {
+    return { ok: true, ignored: true };
+  }
+
+  if (parsed.dedupeKey && markSeenLocal(parsed.dedupeKey)) {
+    return { ok: true, deduplicated: true };
+  }
+
+  let allowNewSession = false;
+  if (parsed.action === "watch-time") {
+    allowNewSession = parsed.isNewSession && !markSeenLocal(`wtstart:${parsed.sessionId}`);
+  }
+
+  if (status.mode === "github-analytics") {
+    const ghCfg = githubAnalytics.getAnalyticsRepoConfig();
+    const res = await githubAnalytics.coalesceDayMutation(ghCfg, day, bucket => {
+      const evCopy = Object.assign({}, parsed);
+      if (parsed.action === "watch-time") evCopy.isNewSession = allowNewSession;
+      applyValidatedEventToBucket(bucket, evCopy, nowIso);
+      return { mutated: true, response: { ok: true } };
+    });
+    reportDaysCache.clear();
+    if (parsed.action === "watch-time") {
+      return { ok: true, videoId: parsed.videoId, recordedSeconds: parsed.rawSec, sessionCounted: allowNewSession };
+    }
+    return res;
+  }
+
+  if (action === "visit") {
+    const { vHash, countVisit, eventId } = parsed;
 
     if (status.mode === "upstash-redis") {
       if (eventId && !(await acquireRedisEventLock(`visit:${eventId}`))) {
@@ -803,21 +1146,14 @@ async function recordEvent(action, payload, { content, now } = {}) {
     } else {
       await mutateLocalStore(store => {
         const b = ensureDayBucket(store, day);
-        if (countVisit) b.visits += 1;
-        if (!b.visitors.includes(vHash)) b.visitors.push(vHash);
+        applyValidatedEventToBucket(b, parsed, nowIso);
       });
     }
     return { ok: true };
   }
 
   if (action === "class") {
-    const clsNum = body.cls !== undefined ? Number(body.cls) : Number(String(body.classId || "").replace(/^class-/, ""));
-    if (!Number.isFinite(clsNum) || !catalog.classes.has(clsNum)) {
-      const err = new Error("Unknown or invalid class.");
-      err.status = 400;
-      throw err;
-    }
-    if (eventId && markSeenLocal(`cls:${eventId}`)) return { ok: true, deduplicated: true };
+    const { clsNum, eventId } = parsed;
     if (status.mode === "upstash-redis") {
       if (eventId && !(await acquireRedisEventLock(`cls:${eventId}`))) return { ok: true, deduplicated: true };
       await execRedisPipeline([
@@ -834,23 +1170,14 @@ async function recordEvent(action, payload, { content, now } = {}) {
     } else {
       await mutateLocalStore(store => {
         const b = ensureDayBucket(store, day);
-        const k = String(clsNum);
-        b.classOpens[k] = (b.classOpens[k] || 0) + 1;
+        applyValidatedEventToBucket(b, parsed, nowIso);
       });
     }
     return { ok: true, cls: clsNum };
   }
 
   if (action === "term") {
-    const clsNum = Number(body.cls);
-    const rawTerm = String(body.termKey !== undefined ? body.termKey : (body.termId || "")).replace(/^class-\d+-term-/, "");
-    const tKey = `${clsNum}::${rawTerm}`;
-    if (!Number.isFinite(clsNum) || !catalog.terms.has(tKey)) {
-      const err = new Error("Unknown or invalid class/term.");
-      err.status = 400;
-      throw err;
-    }
-    if (eventId && markSeenLocal(`term:${eventId}`)) return { ok: true, deduplicated: true };
+    const { clsNum, tKey, eventId } = parsed;
     if (status.mode === "upstash-redis") {
       if (eventId && !(await acquireRedisEventLock(`term:${eventId}`))) return { ok: true, deduplicated: true };
       await execRedisPipeline([
@@ -867,20 +1194,14 @@ async function recordEvent(action, payload, { content, now } = {}) {
     } else {
       await mutateLocalStore(store => {
         const b = ensureDayBucket(store, day);
-        b.termOpens[tKey] = (b.termOpens[tKey] || 0) + 1;
+        applyValidatedEventToBucket(b, parsed, nowIso);
       });
     }
     return { ok: true, termKey: tKey };
   }
 
   if (action === "chapter") {
-    const chapterId = String(body.chapterId || "").trim();
-    if (!chapterId || !catalog.chapters.has(chapterId)) {
-      const err = new Error("Unknown or invalid chapterId.");
-      err.status = 400;
-      throw err;
-    }
-    if (eventId && markSeenLocal(`ch:${eventId}`)) return { ok: true, deduplicated: true };
+    const { chapterId, eventId } = parsed;
     if (status.mode === "upstash-redis") {
       if (eventId && !(await acquireRedisEventLock(`ch:${eventId}`))) return { ok: true, deduplicated: true };
       await execRedisPipeline([
@@ -897,22 +1218,14 @@ async function recordEvent(action, payload, { content, now } = {}) {
     } else {
       await mutateLocalStore(store => {
         const b = ensureDayBucket(store, day);
-        b.chapterOpens[chapterId] = (b.chapterOpens[chapterId] || 0) + 1;
+        applyValidatedEventToBucket(b, parsed, nowIso);
       });
     }
     return { ok: true, chapterId };
   }
 
   if (action === "video-click") {
-    const videoId = String(body.videoId || "").trim();
-    if (!videoId || !catalog.videos.has(videoId)) {
-      const err = new Error("Unknown or invalid videoId.");
-      err.status = 400;
-      throw err;
-    }
-    const catVideo = catalog.videos.get(videoId);
-    const language = normalizeVideoLanguage(body.language, catVideo.language || "en");
-    if (eventId && markSeenLocal(`vc:${eventId}`)) return { ok: true, deduplicated: true };
+    const { videoId, language, eventId } = parsed;
     if (status.mode === "upstash-redis") {
       if (eventId && !(await acquireRedisEventLock(`vc:${eventId}`))) return { ok: true, deduplicated: true };
       await execRedisPipeline([
@@ -929,56 +1242,21 @@ async function recordEvent(action, payload, { content, now } = {}) {
     } else {
       await mutateLocalStore(store => {
         const b = ensureDayBucket(store, day);
-        b.videoClicks[videoId] = (b.videoClicks[videoId] || 0) + 1;
+        applyValidatedEventToBucket(b, parsed, nowIso);
       });
     }
     return { ok: true, videoId, language };
   }
 
   if (action === "watch-time") {
-    const videoId = String(body.videoId || "").trim();
-    if (!videoId || !catalog.videos.has(videoId)) {
-      const err = new Error("Unknown or invalid videoId.");
-      err.status = 400;
-      throw err;
-    }
-    const catVideo = catalog.videos.get(videoId);
-    const language = normalizeVideoLanguage(body.language, catVideo.language || "en");
-    const sessionId = String(body.sessionId || "").trim();
-    if (!/^[A-Za-z0-9_-]{6,80}$/.test(sessionId)) {
-      const err = new Error("Invalid video sessionId.");
-      err.status = 400;
-      throw err;
-    }
-    const batchSeq = Number(body.batchSeq);
-    if (!Number.isInteger(batchSeq) || batchSeq < 0 || batchSeq > 50000) {
-      const err = new Error("Invalid batchSeq.");
-      err.status = 400;
-      throw err;
-    }
-    const rawSec = Number(body.watchSeconds || 0);
-    if (!Number.isFinite(rawSec) || rawSec < 0 || rawSec > MAX_BATCH_SECONDS) {
-      const err = new Error(`watchSeconds must be between 0 and ${MAX_BATCH_SECONDS}.`);
-      err.status = 400;
-      throw err;
-    }
-    const isNewSession = Boolean(body.isNewSession);
-    if (!isNewSession && rawSec <= 0) {
-      return { ok: true, ignored: true };
-    }
-
-    const batchKey = `wt:${sessionId}:${batchSeq}:${isNewSession ? 1 : 0}`;
-    if (markSeenLocal(batchKey)) return { ok: true, deduplicated: true };
-    const sessionStartKey = `wtstart:${sessionId}`;
-    const allowNewSession = isNewSession && !markSeenLocal(sessionStartKey);
-
+    const { videoId, language, sessionId, batchSeq, rawSec, dedupeKey } = parsed;
     const safeWatchSec = rawSec > 0 ? clampSessionWatch(sessionId, rawSec) : 0;
 
     if (status.mode === "upstash-redis") {
-      if (!(await acquireRedisEventLock(batchKey))) return { ok: true, deduplicated: true };
+      if (!(await acquireRedisEventLock(dedupeKey))) return { ok: true, deduplicated: true };
       let sessionStartGranted = false;
       if (allowNewSession) {
-        sessionStartGranted = await acquireRedisEventLock(sessionStartKey);
+        sessionStartGranted = await acquireRedisEventLock(`wtstart:${sessionId}`);
       }
       const cmds = [["SADD", "medha:ana:days", day]];
       if (sessionStartGranted) cmds.push(["HINCRBY", `medha:ana:d:${day}:videoSessions`, videoId, 1]);
@@ -988,7 +1266,7 @@ async function recordEvent(action, payload, { content, now } = {}) {
       const res = await appendBlobEvent({
         day,
         action: "watch-time",
-        dedupeKey: batchKey,
+        dedupeKey,
         payload: {
           videoId,
           language,
@@ -1002,12 +1280,8 @@ async function recordEvent(action, payload, { content, now } = {}) {
     } else {
       await mutateLocalStore(store => {
         const b = ensureDayBucket(store, day);
-        if (allowNewSession) {
-          b.videoSessions[videoId] = (b.videoSessions[videoId] || 0) + 1;
-        }
-        if (safeWatchSec > 0) {
-          b.videoWatchSec[videoId] = Number(((b.videoWatchSec[videoId] || 0) + safeWatchSec).toFixed(1));
-        }
+        const evCopy = Object.assign({}, parsed, { isNewSession: allowNewSession, rawSec: safeWatchSec });
+        applyValidatedEventToBucket(b, evCopy, nowIso);
       });
     }
     return { ok: true, videoId, recordedSeconds: safeWatchSec, sessionCounted: allowNewSession };
@@ -1019,15 +1293,17 @@ async function recordEvent(action, payload, { content, now } = {}) {
 }
 
 /* ---- Dynamic Aggregation & Reporting ---- */
-async function buildAnalyticsReport({ range = "30d", cls = "all", term = "all", chapter = "all", level = "all", language = "all", content, now } = {}) {
+async function buildAnalyticsReport({ range = "30d", cls = "all", term = "all", chapter = "all", level = "all", language = "all", forceRefresh = false, content, now } = {}) {
   const { range: resolvedRange, startDate, endDate, timezone } = resolveRangeDates(range, now || new Date());
-  const store = await readAllDaysStore(startDate, endDate);
+  const store = await readAllDaysStore(startDate, endDate, { forceRefresh: Boolean(forceRefresh) });
   const contentObj = readContentSafe(content);
   const catalog = buildCatalogIndex(contentObj);
   const storage = getStorageStatus();
 
   const uniqueVisitorSet = new Set();
   let totalVisits = 0;
+  let totalPageViews = 0;
+  let totalVideoCompletes = 0;
 
   const classMap = new Map();
   Array.from(catalog.classes.values())
@@ -1114,6 +1390,7 @@ async function buildAnalyticsReport({ range = "30d", cls = "all", term = "all", 
     dayVisitors.forEach(v => uniqueVisitorSet.add(v));
     const dayVisits = Number(b.visits || 0);
     totalVisits += dayVisits;
+    totalPageViews += Number(b.pageViews || b.visits || 0);
 
     Object.entries(b.classOpens || {}).forEach(([clsStr, cnt]) => {
       const cObj = classMap.get(Number(clsStr));
@@ -1174,6 +1451,13 @@ async function buildAnalyticsReport({ range = "30d", cls = "all", term = "all", 
         const cObj = classMap.get(vObj.cls);
         if (cObj) cObj.totalWatchSeconds = Number((cObj.totalWatchSeconds + val).toFixed(1));
       }
+    });
+
+    Object.entries(b.videoCompletes || {}).forEach(([vidId, cnt]) => {
+      const count = Number(cnt || 0);
+      totalVideoCompletes += count;
+      const vObj = videoMap.get(vidId);
+      if (vObj) vObj.completes = Number(vObj.completes || 0) + count;
     });
   });
 
@@ -1284,6 +1568,7 @@ async function buildAnalyticsReport({ range = "30d", cls = "all", term = "all", 
   const totalChapterOpens = chaptersList.reduce((s, ch) => s + ch.opens, 0);
   const totalVideoClicks = videosList.reduce((s, v) => s + v.clicks, 0);
   const totalVideosPlayed = videosList.reduce((s, v) => s + v.playbackSessions, 0);
+  const filteredCompletes = videosList.reduce((s, v) => s + Number(v.completes || 0), 0);
   const totalWatchSeconds = Number(videosList.reduce((s, v) => s + v.totalWatchSeconds, 0).toFixed(1));
   const avgWatchSeconds = totalVideosPlayed > 0 ? Math.round(totalWatchSeconds / totalVideosPlayed) : 0;
 
@@ -1296,15 +1581,26 @@ async function buildAnalyticsReport({ range = "30d", cls = "all", term = "all", 
     latestDate: latestRecorded || todayIst,
     filtered: hasClassFilter || hasTermFilter || hasChapterFilter || hasLevelFilter || hasLanguageFilter,
     updatedAt: new Date().toISOString(),
+    historicalMigrated: Boolean(store.historicalMigrated),
+    cacheMeta: store.cacheMeta || {
+      cached: false,
+      source: "live",
+      cachedAt: new Date().toISOString(),
+      syncedAt: new Date().toISOString(),
+      cacheAgeSec: 0
+    },
     storage,
     summary: {
       totalVisits,
+      totalPageViews,
       uniqueVisitors: uniqueVisitorSet.size,
+      uniqueVisitorLabel: "Estimated Unique Visitors (anonymous)",
       totalClassOpens,
       totalTermOpens,
       totalChapterOpens,
       totalVideoClicks,
       totalVideosPlayed,
+      totalVideoCompletes: filteredCompletes || totalVideoCompletes,
       totalWatchSeconds,
       totalWatchHours: Number((totalWatchSeconds / 3600).toFixed(2)),
       avgWatchSeconds
@@ -1325,6 +1621,9 @@ async function getAnalyticsDiagnostics() {
     checkedAt: new Date().toISOString(),
     storage,
     storageConnected: false,
+    diagnosticCode: storage.code || null,
+    retryAfterSec: null,
+    historicalMigrated: false,
     totalStoredEvents: 0,
     lastEventAt: null,
     earliestDate: null,
@@ -1332,11 +1631,87 @@ async function getAnalyticsDiagnostics() {
     error: null
   };
   if (!storage.persistent) {
+    base.diagnosticCode = storage.code || "config_missing";
     base.error = storage.error || "Persistent storage is not configured.";
     return base;
   }
 
   try {
+    if (storage.mode === "github-analytics") {
+      const ghCfg = githubAnalytics.getAnalyticsRepoConfig();
+      const access = await githubAnalytics.verifyRepoAccess(ghCfg);
+      if (!access.ok) {
+        return {
+          ...base,
+          storageConnected: false,
+          diagnosticCode: access.code || "storage_unavailable",
+          retryAfterSec: access.retryAfterSec || null,
+          error: access.error || "Unable to connect to GitHub analytics repository."
+        };
+      }
+
+      const tree = await githubAnalytics.listRepoAnalyticsTree(ghCfg);
+      const dayPaths = [];
+      let hasLifetime = false;
+      for (const ent of tree) {
+        if (!ent || ent.type !== "blob" || !ent.path) continue;
+        const p = String(ent.path);
+        if (p === githubAnalytics.LIFETIME_PATH) hasLifetime = true;
+        const m = p.match(/^analytics\/daily\/(\d{4})\/(\d{2})\/(\d{2})\.json$/);
+        if (m) dayPaths.push({ day: `${m[1]}-${m[2]}-${m[3]}`, path: p });
+      }
+      dayPaths.sort((a, b) => a.day.localeCompare(b.day));
+
+      let historicalMigrated = false;
+      let totalStoredEvents = 0;
+      let lastEventAt = null;
+      if (hasLifetime) {
+        const lifeRes = await githubAnalytics.readAnalyticsFileWithSha(ghCfg, githubAnalytics.LIFETIME_PATH);
+        if (lifeRes.exists && lifeRes.data) {
+          historicalMigrated = Boolean(lifeRes.data.historicalMigrated);
+          totalStoredEvents = Number(lifeRes.data.storedEventCount || 0);
+          lastEventAt = lifeRes.data.lastEventAt || null;
+        }
+      }
+
+      // If lifetime summary doesn't cover latest active days yet, inspect most recent daily files
+      const recentDays = dayPaths.slice(-3);
+      if (recentDays.length > 0 && (!hasLifetime || totalStoredEvents === 0)) {
+        const recentMap = await githubAnalytics.readDailyBucketsRange(ghCfg, recentDays.map(x => x.day));
+        for (const b of Object.values(recentMap)) {
+          const evSum = Number(b.storedEventCount || 0) ||
+            (Number(b.visits || 0) +
+              Object.values(b.classOpens || {}).reduce((s, x) => s + Number(x || 0), 0) +
+              Object.values(b.termOpens || {}).reduce((s, x) => s + Number(x || 0), 0) +
+              Object.values(b.chapterOpens || {}).reduce((s, x) => s + Number(x || 0), 0) +
+              Object.values(b.videoClicks || {}).reduce((s, x) => s + Number(x || 0), 0) +
+              Object.values(b.videoSessions || {}).reduce((s, x) => s + Number(x || 0), 0));
+          totalStoredEvents += evSum;
+          const bTs = b.lastEventAt || b.updatedAt;
+          if (bTs && (!lastEventAt || bTs > lastEventAt)) lastEventAt = bTs;
+        }
+      } else if (dayPaths.length > 0) {
+        const latestDayMap = await githubAnalytics.readDailyBucketsRange(ghCfg, [dayPaths[dayPaths.length - 1].day]);
+        const latestBucket = latestDayMap[dayPaths[dayPaths.length - 1].day];
+        if (latestBucket) {
+          const bTs = latestBucket.lastEventAt || latestBucket.updatedAt;
+          if (bTs && (!lastEventAt || bTs > lastEventAt)) lastEventAt = bTs;
+          if (totalStoredEvents === 0) totalStoredEvents = Number(latestBucket.storedEventCount || 0);
+        }
+      }
+
+      return {
+        ...base,
+        storageConnected: true,
+        diagnosticCode: totalStoredEvents > 0 || dayPaths.length > 0 ? "connected_receiving" : "connected_no_recent",
+        historicalMigrated,
+        totalStoredEvents,
+        lastEventAt,
+        earliestDate: dayPaths.length ? dayPaths[0].day : null,
+        latestDate: dayPaths.length ? dayPaths[dayPaths.length - 1].day : null
+      };
+    }
+
     if (storage.mode === "vercel-blob") {
       let cursor = "";
       let totalStoredEvents = 0;
@@ -1405,6 +1780,8 @@ async function getAnalyticsDiagnostics() {
     return {
       ...base,
       storageConnected: false,
+      diagnosticCode: (err && err.code) || "storage_unavailable",
+      retryAfterSec: (err && err.retryAfterSec) || null,
       error: (err && err.message) || "Failed to connect to analytics storage."
     };
   }
@@ -1414,9 +1791,11 @@ function resetInMemoryGuardsForTest() {
   seenEvents.clear();
   sessionWatchTotals.clear();
   rateBuckets.clear();
+  reportDaysCache.clear();
 }
 
 module.exports = {
+  recordBatch,
   recordEvent,
   buildAnalyticsReport,
   getAnalyticsDiagnostics,

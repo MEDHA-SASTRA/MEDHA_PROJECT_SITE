@@ -109,29 +109,6 @@ function videoLangInfo(langKey) {
   const k = normalizeVideoLanguage(langKey);
   return VIDEO_LANGUAGES.find(x => x.key === k) || VIDEO_LANGUAGES[0];
 }
-/* Special back-matter / reference entries from the syllabus spreadsheet (kept distinct from numbered teaching chapters). */
-let REFERENCE_SECTIONS = {
-  "6-3": [
-    {
-      "title": "Answers",
-      "pages": "85-88"
-    },
-    {
-      "title": "Mathematical Terms",
-      "pages": "89"
-    }
-  ],
-  "7-2": [
-    {
-      "title": "Answers",
-      "pages": "100-106"
-    },
-    {
-      "title": "Glossary",
-      "pages": "107"
-    }
-  ]
-};
 /* Chapters sourced from Mathematics_Syllabus_6th_to_8th.xlsx (plus preserved Class 9 chapters).
    To add or update a video for any level, set levels.low, levels.medium, or levels.high to:
    - null (not added yet)
@@ -1397,15 +1374,6 @@ function manualCard(c, term, index = 0) {
   return `<article class="card manual-card" style="--card-index:${index};animation-delay:${delay}s"><div class="thumb" style="background-image:linear-gradient(180deg,rgba(18,18,43,.18),rgba(18,18,43,.55)),url('src/cards/default.svg')"></div>
  <div class="cbody"><h3>${esc(name)}: GeoGebra Manual</h3><p>Step-by-step GeoGebra manual for ${esc(scopeDesc)}.</p><div class="acts">${btn}</div></div></article>`;
 }
-function renderReferenceBox(cls, term) {
-  const refs = REFERENCE_SECTIONS[`${cls}-${term}`];
-  if (!refs || !refs.length) return "";
-  const items = refs.map(r => {
-    const pgLabel = String(r.pages || "").includes("-") ? `Pages ${r.pages}` : `Page ${r.pages}`;
-    return `<div class="ref-item"><strong>${esc(r.title)}</strong>${r.pages ? `<span>${esc(pgLabel)}</span>` : ""}</div>`;
-  }).join("");
-  return `<div class="ref-box" aria-label="Textbook reference sections"><div class="ref-head"><span class="ref-kicker">Textbook Reference Sections</span><span class="ref-note">Additional reference entries in this term’s syllabus (not numbered chapters)</span></div><div class="ref-items">${items}</div></div>`;
-}
 function positionResults() {
   const isMobile = window.matchMedia && window.matchMedia("(max-width: 820px)").matches;
   const box = $("#results");
@@ -1471,8 +1439,7 @@ function renderResults() {
   } else { box.innerHTML = '<div class="empty">Select a class above to view its chapters.</div>'; positionResults(); return }
   const showExtras = !q && state.cls && (!(TERM_OPTIONS[state.cls] && TERM_OPTIONS[state.cls].length) || state.term);
   const mc = showExtras ? manualCard(state.cls, state.term, list.length) : "";
-  const refHtml = showExtras ? renderReferenceBox(state.cls, state.term) : "";
-  box.innerHTML = head + (list.length || mc ? `<div class="grid">${list.map((l, i) => lessonCard(l, i)).join("")}${mc}</div>${refHtml}` : '<div class="empty">No chapters found. Try another word or select a class.</div>');
+  box.innerHTML = head + (list.length || mc ? `<div class="grid">${list.map((l, i) => lessonCard(l, i)).join("")}${mc}</div>` : '<div class="empty">No chapters found. Try another word or select a class.</div>');
   positionResults();
   if (window.observeReveals) window.observeReveals();
 }
@@ -2376,10 +2343,6 @@ renderClasses(); renderResults(); renderRecent();
     MANUALS = nextManuals;
     CHAPTER_MANUALS = nextChapterManuals;
 
-    if (data.referenceSections && typeof data.referenceSections === "object") {
-      REFERENCE_SECTIONS = data.referenceSections;
-    }
-
     if (state.cls !== null && !CLASSES.includes(state.cls)) {
       state.cls = null;
       state.term = null;
@@ -2558,18 +2521,33 @@ renderClasses(); renderResults(); renderRecent();
   observeReveals();
 })();
 
-/* ---- Self-Hosted Internal Analytics & Video Watch Tracker ---- */
+/* ---- Self-Hosted Internal Analytics & Video Watch Tracker (5-Minute Client Batching) ---- */
 (function initMedhaTracker() {
   const ANON_KEY = "medha_anon_id";
   const SESSION_VISIT_KEY = "medha_visit_day";
-  const BATCH_FLUSH_SEC = 10;
+  const QUEUE_STORAGE_KEY = "medha_analytics_queue_v1";
+  const MAX_QUEUE_ITEMS = 100;
+  const MAX_BATCH_SEND = 50;
+  const WATCH_TICK_GRANULARITY_SEC = 5;
+
+  function resolveBatchIntervalMs() {
+    if (typeof window !== "undefined" && Number(window.MEDHA_ANALYTICS_BATCH_MS) >= 5000) {
+      return Number(window.MEDHA_ANALYTICS_BATCH_MS);
+    }
+    return 5 * 60 * 1000; // Default 5 minutes (300,000 ms)
+  }
 
   const state = {
     visitorId: "",
     activeVideoSession: null,
     seqCounter: 0,
     visitRecordedInMemory: false,
-    lastError: null
+    inFlightBatch: false,
+    backoffLevel: 0,
+    nextRetryAt: 0,
+    flushTimer: null,
+    lastError: null,
+    lastSyncedAt: null
   };
 
   function randomToken(len = 16) {
@@ -2642,40 +2620,164 @@ renderClasses(); renderResults(); renderRecent();
     return new Date(date.getTime() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
   }
 
-  function postTrack(action, payload, preferBeacon = false, onConfirmed = null, retryLeft = 1) {
+  let memoryQueueFallback = [];
+
+  function readPendingQueue() {
     try {
-      if (typeof window !== "undefined" && window.location && window.location.protocol === "file:") return;
-      const url = `${getAnalyticsBase()}/${action}`;
-      const bodyStr = JSON.stringify(payload);
-      if (preferBeacon && typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
-        const blob = typeof Blob === "function" ? new Blob([bodyStr], { type: "application/json" }) : bodyStr;
-        if (navigator.sendBeacon(url, blob)) return;
+      const raw = localStorage.getItem(QUEUE_STORAGE_KEY);
+      if (!raw) return memoryQueueFallback.slice();
+      const parsed = JSON.parse(raw);
+      if (!parsed || !Array.isArray(parsed.events)) return [];
+      memoryQueueFallback = parsed.events.slice(-MAX_QUEUE_ITEMS);
+      return memoryQueueFallback.slice();
+    } catch {
+      return memoryQueueFallback.slice();
+    }
+  }
+
+  function writePendingQueue(events) {
+    const bounded = Array.isArray(events) ? events.slice(-MAX_QUEUE_ITEMS) : [];
+    memoryQueueFallback = bounded;
+    try {
+      const payload = { events: bounded };
+      let encoded = JSON.stringify(payload);
+      while (encoded.length > 48 * 1024 && payload.events.length > 1) {
+        payload.events.shift();
+        encoded = JSON.stringify(payload);
       }
-      if (typeof fetch === "function") {
+      localStorage.setItem(QUEUE_STORAGE_KEY, encoded);
+    } catch {}
+  }
+
+  function enqueueEvent(action, payload, meta = {}) {
+    if (typeof window !== "undefined" && window.location && window.location.protocol === "file:") return;
+    const queue = readPendingQueue();
+    const nowIso = new Date().toISOString();
+
+    // Aggregate repeated watch-time deltas for the same active video session before sending
+    if (action === "watch-time") {
+      const existing = queue.find(ev =>
+        ev && ev.action === "watch-time" &&
+        ev.sessionId === payload.sessionId &&
+        !ev._lockedBatchId
+      );
+      if (existing) {
+        existing.watchSeconds = Math.min(1800, Number(((existing.watchSeconds || 0) + (payload.watchSeconds || 0)).toFixed(1)));
+        if (payload.isNewSession) existing.isNewSession = true;
+        if (payload.completed) existing.completed = true;
+        existing.ts = nowIso;
+        writePendingQueue(queue);
+        return;
+      }
+    }
+
+    const item = Object.assign({}, payload, {
+      action,
+      ts: nowIso,
+      eventId: payload.eventId || nextEventId(action.slice(0, 3))
+    });
+    if (meta.visitDay) item._visitDay = meta.visitDay;
+    queue.push(item);
+    writePendingQueue(queue);
+  }
+
+  function flushQueue(useBeacon = false) {
+    if (typeof window !== "undefined" && window.location && window.location.protocol === "file:") return Promise.resolve({ skipped: true });
+    if (state.inFlightBatch && !useBeacon) return Promise.resolve({ busy: true });
+    if (!useBeacon && state.nextRetryAt > Date.now()) return Promise.resolve({ backingOff: true });
+
+    const queue = readPendingQueue();
+    if (!queue.length) return Promise.resolve({ empty: true });
+
+    const slice = queue.slice(0, MAX_BATCH_SEND);
+    // Assign stable per-chunk batchId on queue items so retries on transient failures stay idempotent!
+    const batchId = slice[0]._lockedBatchId || `b_${Date.now()}_${randomToken(10)}`;
+    const sentIds = new Set();
+    let confirmVisitDay = "";
+    const wireEvents = slice.map(ev => {
+      ev._lockedBatchId = batchId;
+      sentIds.add(ev.eventId);
+      if (ev.action === "visit" && ev._visitDay) confirmVisitDay = ev._visitDay;
+      const clean = Object.assign({}, ev);
+      delete clean._lockedBatchId;
+      delete clean._visitDay;
+      return clean;
+    });
+    writePendingQueue(queue);
+
+    const url = `${getAnalyticsBase()}/batch`;
+    const bodyStr = JSON.stringify({ batchId, events: wireEvents });
+
+    if (useBeacon) {
+      let beaconAccepted = false;
+      if (typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
+        try {
+          const blob = typeof Blob === "function" ? new Blob([bodyStr], { type: "application/json" }) : bodyStr;
+          beaconAccepted = navigator.sendBeacon(url, blob);
+        } catch {}
+      }
+      if (beaconAccepted) {
+        // Optimistic keep-until-ack is safest; mark visitDay only via fetch ACK when alive, never blind-drop
+        return Promise.resolve({ ok: true, beacon: true });
+      }
+      if (typeof fetch !== "function") return Promise.resolve({ ok: false });
+      try {
         fetch(url, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: bodyStr,
-          keepalive: Boolean(preferBeacon),
+          keepalive: true,
           credentials: "same-origin"
         }).then(res => {
           if (res && res.ok) {
-            state.lastError = null;
-            if (typeof onConfirmed === "function") onConfirmed();
-            return;
+            const cur = readPendingQueue().filter(ev => !sentIds.has(ev.eventId));
+            writePendingQueue(cur);
+            if (confirmVisitDay) { try { sessionStorage.setItem(SESSION_VISIT_KEY, confirmVisitDay); } catch {} }
+            state.backoffLevel = 0;
+            state.nextRetryAt = 0;
+            state.lastSyncedAt = Date.now();
           }
-          state.lastError = { action, status: res ? res.status : 0, ts: Date.now() };
-          if (retryLeft > 0 && !preferBeacon) {
-            setTimeout(() => { postTrack(action, payload, false, onConfirmed, retryLeft - 1); }, 2000);
-          }
-        }).catch(err => {
-          state.lastError = { action, message: (err && err.message) || "network error", ts: Date.now() };
-          if (retryLeft > 0 && !preferBeacon) {
-            setTimeout(() => { postTrack(action, payload, false, onConfirmed, retryLeft - 1); }, 2000);
-          }
-        });
+        }).catch(() => {});
+      } catch {}
+      return Promise.resolve({ keepalive: true });
+    }
+
+    if (typeof fetch !== "function") return Promise.resolve({ ok: false });
+    state.inFlightBatch = true;
+    return fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: bodyStr,
+      credentials: "same-origin"
+    }).then(res => {
+      if (res && res.ok) {
+        const cur = readPendingQueue().filter(ev => !sentIds.has(ev.eventId));
+        writePendingQueue(cur);
+        if (confirmVisitDay) {
+          try { sessionStorage.setItem(SESSION_VISIT_KEY, confirmVisitDay); } catch {}
+        }
+        state.backoffLevel = 0;
+        state.nextRetryAt = 0;
+        state.lastError = null;
+        state.lastSyncedAt = Date.now();
+        return { ok: true, sent: wireEvents.length };
       }
-    } catch {}
+      const status = res ? res.status : 0;
+      const retryHdr = res && res.headers && typeof res.headers.get === "function" ? Number(res.headers.get("Retry-After")) : 0;
+      state.backoffLevel = Math.min(5, state.backoffLevel + 1);
+      const expMs = Math.min(300000, 15000 * (2 ** (state.backoffLevel - 1)));
+      const hdrMs = Number.isFinite(retryHdr) && retryHdr > 0 ? retryHdr * 1000 : 0;
+      state.nextRetryAt = Date.now() + Math.max(expMs, hdrMs);
+      state.lastError = { action: "batch", status, ts: Date.now() };
+      return { ok: false, status };
+    }).catch(err => {
+      state.backoffLevel = Math.min(5, state.backoffLevel + 1);
+      state.nextRetryAt = Date.now() + Math.min(300000, 15000 * (2 ** (state.backoffLevel - 1)));
+      state.lastError = { action: "batch", message: (err && err.message) || "network error", ts: Date.now() };
+      return { ok: false, error: state.lastError.message };
+    }).finally(() => {
+      state.inFlightBatch = false;
+    });
   }
 
   function recordVisit() {
@@ -2686,23 +2788,21 @@ renderClasses(); renderResults(); renderRecent();
     try {
       alreadyCounted = sessionStorage.getItem(SESSION_VISIT_KEY) === day;
     } catch {}
-    if (alreadyCounted) {
-      state.visitRecordedInMemory = true;
-      return;
-    }
     state.visitRecordedInMemory = true;
-    postTrack("visit", {
+    const queue = readPendingQueue();
+    const alreadyQueued = queue.some(ev => ev.action === "visit" && ev._visitDay === day);
+    if (alreadyCounted || alreadyQueued) return;
+    enqueueEvent("visit", {
       visitorId,
       countVisit: true,
+      pageView: true,
       eventId: nextEventId("vis")
-    }, false, () => {
-      try { sessionStorage.setItem(SESSION_VISIT_KEY, day); } catch {}
-    });
+    }, { visitDay: day });
   }
 
   function trackClassOpen(cls) {
     if (!cls && cls !== 0) return;
-    postTrack("class", {
+    enqueueEvent("class", {
       cls: Number(cls),
       classId: `class-${cls}`,
       eventId: nextEventId("cls")
@@ -2711,7 +2811,7 @@ renderClasses(); renderResults(); renderRecent();
 
   function trackTermOpen(cls, termKey) {
     if ((!cls && cls !== 0) || termKey === null || termKey === undefined) return;
-    postTrack("term", {
+    enqueueEvent("term", {
       cls: Number(cls),
       termKey: String(termKey),
       eventId: nextEventId("trm")
@@ -2720,7 +2820,7 @@ renderClasses(); renderResults(); renderRecent();
 
   function trackChapterOpen(lesson) {
     if (!lesson) return;
-    postTrack("chapter", {
+    enqueueEvent("chapter", {
       chapterId: resolveChapterId(lesson),
       cls: Number(lesson.cls),
       termKey: lesson.term !== undefined && lesson.term !== null ? String(lesson.term) : "direct",
@@ -2730,7 +2830,7 @@ renderClasses(); renderResults(); renderRecent();
 
   function trackVideoClick(lesson, levelKey, videoObj) {
     if (!lesson || !videoObj) return;
-    postTrack("video-click", {
+    enqueueEvent("video-click", {
       videoId: resolveVideoId(lesson, levelKey, videoObj),
       chapterId: resolveChapterId(lesson),
       cls: Number(lesson.cls),
@@ -2741,13 +2841,23 @@ renderClasses(); renderResults(); renderRecent();
     });
   }
 
-  function createVideoSession(videoEl, meta, nowFn = () => Date.now(), senderFn = postTrack) {
+  function defaultVideoSender(_action, payload, useBeacon = false) {
+    enqueueEvent("watch-time", payload);
+    if (useBeacon) {
+      flushQueue(true);
+    }
+  }
+
+  function createVideoSession(videoEl, meta, nowFn = () => Date.now(), senderFn = defaultVideoSender) {
+    const isCustomSender = senderFn !== defaultVideoSender;
+    const threshold = isCustomSender ? 10 : WATCH_TICK_GRANULARITY_SEC;
     const sess = {
       el: videoEl,
       meta,
       sessionId: `vs_${Date.now()}_${randomToken(10)}`,
       started: false,
       completed: false,
+      sentCompleted: false,
       buffering: false,
       seeking: false,
       stopped: false,
@@ -2792,7 +2902,8 @@ renderClasses(); renderResults(); renderRecent();
     function flushBatch(force = false, useBeacon = false) {
       const whole = Math.floor(sess.unflushedSec);
       const needSessionAnnouncement = sess.started && !sess.sentSessionStart;
-      if (!needSessionAnnouncement && whole < (force ? 1 : BATCH_FLUSH_SEC)) {
+      const needCompleted = sess.completed && !sess.sentCompleted;
+      if (!needSessionAnnouncement && !needCompleted && whole < (force ? 1 : threshold)) {
         return;
       }
       const toSend = whole > 0 ? whole : 0;
@@ -2801,6 +2912,8 @@ renderClasses(); renderResults(); renderRecent();
       }
       const isNewSession = needSessionAnnouncement;
       if (isNewSession) sess.sentSessionStart = true;
+      const completedFlag = needCompleted;
+      if (completedFlag) sess.sentCompleted = true;
 
       const seq = sess.batchSeq;
       sess.batchSeq += 1;
@@ -2809,6 +2922,7 @@ renderClasses(); renderResults(); renderRecent();
         sessionId: sess.sessionId,
         batchSeq: seq,
         isNewSession,
+        completed: completedFlag,
         watchSeconds: toSend
       }), useBeacon);
     }
@@ -2874,7 +2988,6 @@ renderClasses(); renderResults(); renderRecent();
       settleClock(true);
       sess.segmentStartMs = null;
       sess.completed = true;
-      // Round partial final second up gently if >=0.5s
       if (sess.unflushedSec >= 0.5 && sess.unflushedSec < 1) sess.unflushedSec = 1;
       flushBatch(true, false);
     };
@@ -2897,7 +3010,7 @@ renderClasses(); renderResults(); renderRecent();
       sess.stopped = true;
       if (sess.started && !sess.completed) {
         if (sess.unflushedSec >= 0.5 && sess.unflushedSec < 1) sess.unflushedSec = 1;
-        flushBatch(true, reason === "page_hide");
+        flushBatch(true, reason === "page_hide" || reason === "modal_close");
       }
       if (videoEl && typeof videoEl.removeEventListener === "function") {
         videoEl.removeEventListener("play", onPlay);
@@ -2962,14 +3075,34 @@ renderClasses(); renderResults(); renderRecent();
 
   if (typeof window !== "undefined") {
     if (typeof window.addEventListener === "function") {
-      window.addEventListener("pagehide", () => stopActiveVideo("page_hide"));
-      window.addEventListener("beforeunload", () => stopActiveVideo("page_hide"));
+      window.addEventListener("pagehide", () => {
+        stopActiveVideo("page_hide");
+        flushQueue(true);
+      });
+      window.addEventListener("beforeunload", () => {
+        stopActiveVideo("page_hide");
+        flushQueue(true);
+      });
     }
-    // Non-blocking visit count after page bootstrap
-    setTimeout(recordVisit, 0);
+    if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) flushQueue(true);
+      });
+    }
+    if (typeof setInterval === "function") {
+      state.flushTimer = setInterval(() => {
+        if (readPendingQueue().length > 0) flushQueue(false);
+      }, resolveBatchIntervalMs());
+    }
+    // Non-blocking visit queue + flush of any leftover events from prior session
+    setTimeout(() => {
+      recordVisit();
+      if (readPendingQueue().length > 0) flushQueue(false);
+    }, 500);
   }
 
   window.MEDHA_TRACKER = {
+    BATCH_INTERVAL_MS: resolveBatchIntervalMs(),
     recordVisit,
     trackClassOpen,
     trackTermOpen,
@@ -2978,6 +3111,8 @@ renderClasses(); renderResults(); renderRecent();
     attachVideoWatch,
     stopActiveVideo,
     createVideoSession,
+    flush: flushQueue,
+    getPendingCount: () => readPendingQueue().length,
     getState: () => state
   };
 })();
