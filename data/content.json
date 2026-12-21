@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-21T12:31:38.233Z",
-  "publishedAt": "2026-12-21T12:31:38.233Z",
+  "updatedAt": "2026-12-21T12:50:09.072Z",
+  "publishedAt": "2026-12-21T12:50:09.072Z",
   "hasUnpublishedChanges": false,
   "classes": [
     {
@@ -126,17 +126,6 @@
             "language": "en"
           },
           {
-            "id": "vid-mxvx7b5n-2968a7",
-            "title": "Large Numbers, Place Value and Commas",
-            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class-6-term1-level1_mxvx6sn0.mp4",
-            "storage": "blob",
-            "sizeBytes": 10501985,
-            "order": 2,
-            "status": "published",
-            "uploadedAt": "2026-12-20T14:07:27.035Z",
-            "language": "en"
-          },
-          {
             "id": "vid-mxx8dptm-38e08d",
             "title": "Large Numbers, Place Value and Commas",
             "language": "en",
@@ -152,19 +141,6 @@
         ],
         "medium": [
           {
-            "id": "vid-mxvx8pfp-53ec02",
-            "title": "Addition, Subtraction and Estimation with Large Numbers",
-            "url": "src/Videos/Class_6/Term_1/Chapter_1/Medium/en/class6_t2_geometry_l3_v1_english.mp4",
-            "storage": "local",
-            "sizeBytes": 16197348,
-            "order": 1,
-            "status": "published",
-            "uploadedAt": "2026-12-21T07:21:14.378Z",
-            "language": "en",
-            "migratedFromBlob": true,
-            "sha256": "a0ef9c76cbca91c6bea55c33b9e1c581b97f5339a85ab495bf3b0a798447e11b"
-          },
-          {
             "id": "vid-mxx8gl2l-411e0c",
             "title": "Addition, Subtraction and Estimation with Large Numbers",
             "language": "en",
@@ -179,17 +155,6 @@
           }
         ],
         "high": [
-          {
-            "id": "vid-mxvxb7fk-001100",
-            "title": "Numbers",
-            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class-6-term1-level-3_mxvxawwf.mp4",
-            "storage": "blob",
-            "sizeBytes": 7587673,
-            "order": 1,
-            "status": "published",
-            "uploadedAt": "2026-12-20T14:10:28.832Z",
-            "language": "en"
-          },
           {
             "id": "vid-mxx8hr20-52c64f",
             "title": "Numbers",
@@ -280,17 +245,6 @@
       "levels": {
         "low": [
           {
-            "id": "vid-mxvxdlyp-e95f6d",
-            "title": "Ratio",
-            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class-6-term-1-ratio-and-proportion-level-1_mxvxcslj.mp4",
-            "storage": "blob",
-            "sizeBytes": 12255736,
-            "order": 1,
-            "status": "published",
-            "uploadedAt": "2026-12-20T14:12:20.977Z",
-            "language": "en"
-          },
-          {
             "id": "vid-mxx8jj8m-4b5118",
             "title": "Ratio",
             "language": "en",
@@ -306,17 +260,6 @@
         ],
         "medium": [
           {
-            "id": "vid-mxvxeqts-2ac2de",
-            "title": "Ratio And Proportion",
-            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class-6-term-1-ratio-and-proportion-level-2_mxvxedzl.mp4",
-            "storage": "blob",
-            "sizeBytes": 8310843,
-            "order": 1,
-            "status": "published",
-            "uploadedAt": "2026-12-20T14:13:13.936Z",
-            "language": "en"
-          },
-          {
             "id": "vid-mxx8kvzz-46ede8",
             "title": "Ratio And Proportion",
             "language": "en",
@@ -331,17 +274,6 @@
           }
         ],
         "high": [
-          {
-            "id": "vid-mxvxgabe-fa4d4b",
-            "title": "Ratio That Stay The Same",
-            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class-6-term-1-ratio-and-proportion-level-3_mxvxg0wt.mp4",
-            "storage": "blob",
-            "sizeBytes": 6827914,
-            "order": 1,
-            "status": "published",
-            "uploadedAt": "2026-12-20T14:14:25.851Z",
-            "language": "en"
-          },
           {
             "id": "vid-mxx8lxd3-a1bfc4",
             "title": "Ratio That Stay The Same",
@@ -427,17 +359,6 @@
       "levels": {
         "low": [
           {
-            "id": "vid-mxvxicll-cdb0b7",
-            "title": "Tally Marks , Tables , Pictograph",
-            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class-6-term-1-statistic-level-1_mxvxhy7q.mp4",
-            "storage": "blob",
-            "sizeBytes": 7573808,
-            "order": 1,
-            "status": "published",
-            "uploadedAt": "2026-12-20T14:16:02.121Z",
-            "language": "en"
-          },
-          {
             "id": "vid-mxx8nfbg-02c22f",
             "title": "Tally Marks , Tables , Pictograph",
             "language": "en",
@@ -453,17 +374,6 @@
         ],
         "medium": [
           {
-            "id": "vid-mxvxk3mk-a412e5",
-            "title": "PICTOGRAPH AND BAR GRAPH",
-            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class6_t1_statistics_l2_eng_v1_mxvxjtj4.mp4",
-            "storage": "blob",
-            "sizeBytes": 5649839,
-            "order": 1,
-            "status": "published",
-            "uploadedAt": "2026-12-20T14:17:23.804Z",
-            "language": "en"
-          },
-          {
             "id": "vid-mxx8om0u-fdde0d",
             "title": "PICTOGRAPH AND BAR GRAPH",
             "language": "en",
@@ -478,17 +388,6 @@
           }
         ],
         "high": [
-          {
-            "id": "vid-mxvxm61d-683b37",
-            "title": "DATA HANDLING",
-            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class6_t1_statistics_l3_eng_v1_mxvxlvvk.mp4",
-            "storage": "blob",
-            "sizeBytes": 7033448,
-            "order": 1,
-            "status": "published",
-            "uploadedAt": "2026-12-20T14:19:00.241Z",
-            "language": "en"
-          },
           {
             "id": "vid-mxx8pqb5-54e729",
             "title": "DATA HANDLING",
@@ -592,17 +491,6 @@
       "levels": {
         "low": [
           {
-            "id": "vid-mxvxq597-d7b545",
-            "title": "1: Measurements",
-            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class-6-term-2-measurement-level-1_mxvxptxv.mp4",
-            "storage": "blob",
-            "sizeBytes": 10004409,
-            "order": 1,
-            "status": "published",
-            "uploadedAt": "2026-12-20T14:22:05.851Z",
-            "language": "en"
-          },
-          {
             "id": "vid-mxx8swud-31baf5",
             "title": "1: Measurements",
             "language": "en",
@@ -618,17 +506,6 @@
         ],
         "medium": [
           {
-            "id": "vid-mxvxs30w-6cc265",
-            "title": "2:Measurements",
-            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class-6-term-2-measurement-level-2_mxvxrqtw.mp4",
-            "storage": "blob",
-            "sizeBytes": 11280142,
-            "order": 1,
-            "status": "published",
-            "uploadedAt": "2026-12-20T14:23:36.272Z",
-            "language": "en"
-          },
-          {
             "id": "vid-mxx8uc89-2a7de8",
             "title": "2:Measurements",
             "language": "en",
@@ -643,17 +520,6 @@
           }
         ],
         "high": [
-          {
-            "id": "vid-mxvxv7vi-76b288",
-            "title": "Mathematics",
-            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class-6-term-2-measurement-level-3_mxvxui4s.mp4",
-            "storage": "blob",
-            "sizeBytes": 25629802,
-            "order": 1,
-            "status": "published",
-            "uploadedAt": "2026-12-20T14:26:02.526Z",
-            "language": "en"
-          },
           {
             "id": "vid-mxx8x6b1-3e2120",
             "title": "Mathematics",
@@ -913,17 +779,6 @@
       "levels": {
         "low": [
           {
-            "id": "vid-mxvxy4hh-bcaeba",
-            "title": "Fractions",
-            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class-6-term-3-fraction-level-1_mxvxxqcz.mp4",
-            "storage": "blob",
-            "sizeBytes": 11202633,
-            "order": 1,
-            "status": "published",
-            "uploadedAt": "2026-12-20T14:28:18.101Z",
-            "language": "en"
-          },
-          {
             "id": "vid-mxx91b74-44fe50",
             "title": "Fractions",
             "language": "en",
@@ -939,17 +794,6 @@
         ],
         "medium": [
           {
-            "id": "vid-mxvxzaiw-b48d5c",
-            "title": "Arithmetic(Fraction)",
-            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class-6-term-3-fraction-level-2_mxvxyzd6.mp4",
-            "storage": "blob",
-            "sizeBytes": 11304024,
-            "order": 1,
-            "status": "published",
-            "uploadedAt": "2026-12-20T14:29:12.584Z",
-            "language": "en"
-          },
-          {
             "id": "vid-mxx92je6-9622f0",
             "title": "Arithmetic(Fraction)",
             "language": "en",
@@ -964,17 +808,6 @@
           }
         ],
         "high": [
-          {
-            "id": "vid-mxvy16g0-69bef7",
-            "title": "Fraction: Add, Subtract And Compare",
-            "url": "https://gfe9etymsg7jijh4.private.blob.vercel-storage.com/videos/Class_6/class-6-term-3-fraction-level-3_mxvy0vat.mp4",
-            "storage": "blob",
-            "sizeBytes": 7883511,
-            "order": 1,
-            "status": "published",
-            "uploadedAt": "2026-12-20T14:30:40.608Z",
-            "language": "en"
-          },
           {
             "id": "vid-mxx93u3w-898e80",
             "title": "Fraction: Add, Subtract And Compare",
@@ -2107,9 +1940,9 @@
   },
   "publishLog": [
     {
-      "id": "pub-mxx97y0p-dd2b0f",
-      "publishedAt": "2026-12-21T12:31:38.233Z",
-      "summary": "test git storage v1",
+      "id": "pub-mxx9vr5c-0df0d2",
+      "publishedAt": "2026-12-21T12:50:09.072Z",
+      "summary": "Blob videos deleted successfully",
       "gitCommitted": true,
       "gitPushed": true
     },
