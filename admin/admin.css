@@ -498,6 +498,26 @@ tr:hover td { background: #fafbff; }
 }
 .lang-filter-tab:hover { border-color: var(--blue); color: var(--blue); }
 .lang-filter-tab.active { background: var(--blue); border-color: var(--blue); color: #fff; }
+.manual-eng-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+}
+.stack-form textarea {
+  width: 100%;
+  padding: 9px 11px;
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.9rem;
+  resize: vertical;
+}
+.stack-form textarea:focus {
+  outline: none;
+  border-color: var(--blue);
+}
 .tag-lang-en { background: #e8f1ff; color: #194596; border: 1px solid #c9ddff; }
 .tag-lang-ta { background: #f3e8ff; color: #5b21b6; border: 1px solid #dfd0ff; }
 .tag-storage-github { background: #e6f7ed; color: #137333; border: 1px solid #b6e4c7; }

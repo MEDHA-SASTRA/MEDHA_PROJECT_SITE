@@ -591,6 +591,11 @@ function runGit(args) {
   });
 }
 
+const LEVEL_DISPLAY = { low: "Easy Level", medium: "Medium Level", high: "High Level" };
+function formatLevelDisplay(lv) {
+  return LEVEL_DISPLAY[String(lv || "").toLowerCase()] || "Easy Level";
+}
+
 function collectDraftItems(data) {
   const pending = [];
   data.classes.filter(c => c.status === "draft").forEach(c => pending.push({ type: "Class", label: c.name || `Class ${c.cls}` }));
@@ -598,20 +603,28 @@ function collectDraftItems(data) {
   data.chapters.forEach(ch => {
     if (ch.status === "draft") pending.push({ type: "Chapter", label: `Class ${ch.cls} · Ch ${ch.no}: ${ch.title}` });
     ["low", "medium", "high"].forEach(lv => {
+      const lvLabel = formatLevelDisplay(lv);
       ((ch.levels && ch.levels[lv]) || []).forEach(v => {
         if (v.pendingReplacement) {
-          pending.push({ type: `Replacement Pending (${lv})`, label: `Class ${ch.cls} · ${ch.title} · ${v.title} -> ${v.pendingReplacement.targetRelPath}` });
+          pending.push({ type: `Replacement Pending (${lvLabel})`, label: `Class ${ch.cls} · ${ch.title} · ${v.title} -> ${v.pendingReplacement.targetRelPath}` });
         } else if (v.status === "draft") {
-          pending.push({ type: `Video (${lv})`, label: `Class ${ch.cls} · ${ch.title} · ${v.title}` });
+          pending.push({ type: `Video (${lvLabel})`, label: `Class ${ch.cls} · ${ch.title} · ${v.title}` });
+        }
+      });
+      ((ch.levelManuals && ch.levelManuals[lv]) || []).forEach(m => {
+        if (m.pendingReplacement) {
+          pending.push({ type: `GeoGebra Manual Replacement (${lvLabel})`, label: `Class ${ch.cls} · ${ch.title} · ${m.title} -> ${m.pendingReplacement.targetRelPath}` });
+        } else if (m.status === "draft") {
+          pending.push({ type: `GeoGebra Manual (${lvLabel})`, label: `Class ${ch.cls} · ${ch.title} · ${m.title}` });
         }
       });
     });
   });
   data.manuals.forEach(m => {
     if (m.pendingReplacement) {
-      pending.push({ type: "Manual Replacement", label: `Class ${m.cls} · ${m.title} -> ${m.pendingReplacement.targetRelPath}` });
+      pending.push({ type: "GeoGebra Manual Replacement", label: `Class ${m.cls} · ${m.title} -> ${m.pendingReplacement.targetRelPath}` });
     } else if (m.status === "draft") {
-      pending.push({ type: "Manual PDF", label: `Class ${m.cls} · ${m.title}` });
+      pending.push({ type: "GeoGebra Manual", label: `Class ${m.cls} · ${m.title}` });
     }
   });
   return pending;
@@ -632,6 +645,10 @@ function scanLargeMediaFiles(dataOverride = null) {
       ["low", "medium", "high"].forEach(lv => {
         ((ch.levels && ch.levels[lv]) || []).forEach(v => {
           const cand = v && (v.pendingReplacement || v.stagedMedia);
+          if (cand && cand.targetRelPath && cand.sizeBytes) addEntry(cand.targetRelPath, Number(cand.sizeBytes));
+        });
+        ((ch.levelManuals && ch.levelManuals[lv]) || []).forEach(m => {
+          const cand = m && (m.pendingReplacement || m.stagedMedia);
           if (cand && cand.targetRelPath && cand.sizeBytes) addEntry(cand.targetRelPath, Number(cand.sizeBytes));
         });
       });
@@ -718,8 +735,17 @@ function cleanVideoRefCount(data, relPath) {
 }
 
 function cleanManualRefCount(data, relPath) {
-  const norm = relPath.replace(/^[/\\]+/, "").toLowerCase();
-  return data.manuals.filter(m => String(m.url || "").replace(/^[/\\]+/, "").toLowerCase() === norm).length;
+  const norm = String(relPath || "").replace(/^[/\\]+/, "").toLowerCase();
+  if (!norm) return 0;
+  let count = (data.manuals || []).filter(m => String(m.url || "").replace(/^[/\\]+/, "").toLowerCase() === norm).length;
+  for (const ch of (data.chapters || [])) {
+    for (const lv of ["low", "medium", "high"]) {
+      for (const m of ((ch.levelManuals && ch.levelManuals[lv]) || [])) {
+        if (String(m.url || "").replace(/^[/\\]+/, "").toLowerCase() === norm) count++;
+      }
+    }
+  }
+  return count;
 }
 
 function isManagedPrivateBlobUrl(urlStr) {
@@ -762,9 +788,11 @@ function computeStats(data) {
   let totalVideos = 0;
   let englishVideos = 0;
   let tamilVideos = 0;
+  let totalChapterManuals = 0;
   const recentUploads = [];
   data.chapters.forEach(ch => {
     ["low", "medium", "high"].forEach(lv => {
+      const lvDisplay = formatLevelDisplay(lv);
       const arr = (ch.levels && ch.levels[lv]) || [];
       totalVideos += arr.length;
       arr.forEach(v => {
@@ -777,11 +805,29 @@ function computeStats(data) {
           id: v.id,
           title: v.title,
           language: lang,
-          meta: `Class ${ch.cls} · Ch ${ch.no}: ${ch.title} · ${lv.toUpperCase()} · ${langLabel}`,
+          meta: `Class ${ch.cls} · Ch ${ch.no}: ${ch.title} · ${lvDisplay} · ${langLabel}`,
           status: v.status || "published",
           uploadedAt: v.uploadedAt || data.updatedAt || "",
           storage: v.storage || "local",
           url: v.url
+        });
+      });
+
+      const manArr = (ch.levelManuals && ch.levelManuals[lv]) || [];
+      totalChapterManuals += manArr.length;
+      manArr.forEach(m => {
+        const lang = m.language === "ta" ? "ta" : "en";
+        const langLabel = lang === "ta" ? "தமிழ்" : "English";
+        recentUploads.push({
+          kind: "chapter-manual",
+          id: m.id,
+          title: m.title,
+          language: lang,
+          meta: `Class ${ch.cls} · Ch ${ch.no}: ${ch.title} · ${lvDisplay} · ${langLabel}`,
+          status: m.status || "published",
+          uploadedAt: m.updatedAt || m.uploadedAt || data.updatedAt || "",
+          storage: m.storage || "local",
+          url: m.url
         });
       });
     });
@@ -811,7 +857,9 @@ function computeStats(data) {
     legacyBlobVideos: migration.remainingBlobCount,
     pendingReplacementCount: migration.pendingReplacementCount,
     migration,
-    totalManuals: data.manuals.length,
+    totalChapterManuals,
+    totalManuals: data.manuals.length + totalChapterManuals,
+    totalStandaloneManuals: data.manuals.length,
     pendingCount: collectDraftItems(data).length,
     recentUploads: recentUploads.slice(0, 12)
   };
@@ -1085,6 +1133,27 @@ async function promoteAllDraftsAsync(data, { summary, markGitPushed, applyStaged
           promoted++;
         }
       });
+      ((ch.levelManuals && ch.levelManuals[lv]) || []).forEach(m => {
+        if (applyStaged && m.pendingReplacement) {
+          m.url = m.pendingReplacement.targetRelPath;
+          m.storage = "local";
+          m.sizeBytes = Number(m.pendingReplacement.sizeBytes || m.sizeBytes || 0);
+          if (m.pendingReplacement.sha256) m.sha256 = m.pendingReplacement.sha256;
+          m.updatedAt = m.pendingReplacement.uploadedAt || new Date().toISOString();
+          verifyMediaPaths.push(m.url);
+          delete m.pendingReplacement;
+          promoted++;
+        }
+        if (applyStaged && m.stagedMedia) {
+          verifyMediaPaths.push(m.url);
+          delete m.stagedMedia;
+        }
+        if (m.status !== "published") {
+          m.status = "published";
+          if (!verifyMediaPaths.includes(m.url) && m.storage !== "external") verifyMediaPaths.push(m.url);
+          promoted++;
+        }
+      });
     });
   });
   data.manuals.forEach(m => {
@@ -1137,6 +1206,23 @@ function collectPendingStagedTransfers(data) {
             stagedPath: stgInfo.stagedPath,
             stagedBlobSha: stgInfo.stagedBlobSha,
             targetRelPath: stgInfo.targetRelPath || v.url,
+            sha256: stgInfo.sha256 || "",
+            sizeBytes: Number(stgInfo.sizeBytes || 0),
+            transferred: false,
+            targetBlobSha: ""
+          });
+        }
+      });
+      ((ch.levelManuals && ch.levelManuals[lv]) || []).forEach(m => {
+        const stgInfo = m && (m.pendingReplacement || m.stagedMedia);
+        if (stgInfo && stgInfo.stagedBlobSha && stgInfo.stagedPath) {
+          transfers.push({
+            kind: "chapter-manual",
+            itemId: m.id,
+            title: m.title,
+            stagedPath: stgInfo.stagedPath,
+            stagedBlobSha: stgInfo.stagedBlobSha,
+            targetRelPath: stgInfo.targetRelPath || m.url,
             sha256: stgInfo.sha256 || "",
             sizeBytes: Number(stgInfo.sizeBytes || 0),
             transferred: false,
@@ -2007,10 +2093,14 @@ function readRawChunkBody(req, maxBytes) {
   /* ---- Direct Chunked GitHub Upload & Staged Preview ---- */
   if (pathname === "/api/media/upload/init" && method === "POST") {
     const body = await readJsonBody(req);
-    const kind = body.kind === "manual" ? "manual" : "video";
-    const fileName = String(body.fileName || (kind === "manual" ? "manual.pdf" : "video.mp4")).trim();
+    const rawKind = body.kind === "chapter-manual" ? "chapter-manual" : (body.kind === "manual" ? "manual" : "video");
+    const chapterId = body.chapterId ? String(body.chapterId) : "";
+    const isChapterManual = rawKind === "chapter-manual" || (rawKind === "manual" && Boolean(chapterId) && Boolean(body.level));
+    const kind = isChapterManual ? "chapter-manual" : rawKind;
+    const isPdf = kind === "manual" || kind === "chapter-manual";
+    const fileName = String(body.fileName || (isPdf ? "manual.pdf" : "video.mp4")).trim();
     const ext = path.extname(fileName).toLowerCase();
-    const allowedExts = kind === "manual" ? [".pdf"] : Array.from(githubMedia.ALLOWED_VIDEO_EXTS);
+    const allowedExts = isPdf ? [".pdf"] : Array.from(githubMedia.ALLOWED_VIDEO_EXTS);
     if (!allowedExts.includes(ext)) {
       return sendJson(res, 400, { error: `Unsupported file format (${ext}). Allowed: ${allowedExts.join(", ")}` });
     }
@@ -2040,12 +2130,12 @@ function readRawChunkBody(req, maxBytes) {
       ? null
       : (/^\d+$/.test(String(body.termKey)) ? Number(body.termKey) : String(body.termKey));
     let chNo = 1;
-    const chapterId = body.chapterId ? String(body.chapterId) : "";
     const replaceVideoId = body.replaceVideoId ? String(body.replaceVideoId) : "";
     const replaceManualId = body.replaceManualId ? String(body.replaceManualId) : "";
     let level = String(body.level || "low").toLowerCase();
     let language = "en";
     let title = String(body.title || "").trim();
+    let description = String(body.description || "").trim();
 
     if (kind === "video") {
       if (!["low", "medium", "high"].includes(level)) return sendJson(res, 400, { error: "Invalid difficulty level." });
@@ -2065,6 +2155,31 @@ function readRawChunkBody(req, maxBytes) {
         language = langRes.value;
       }
       title = title || path.basename(fileName, ext).replace(/[_-]+/g, " ");
+    } else if (kind === "chapter-manual") {
+      if (!["low", "medium", "high"].includes(level)) return sendJson(res, 400, { error: "Invalid difficulty level." });
+      const ch = data.chapters.find(x => x.id === chapterId);
+      if (!ch) return sendJson(res, 404, { error: "Target chapter not found." });
+      cls = Number(ch.cls);
+      termKey = ch.termKey ?? null;
+      chNo = Number(ch.no || 1);
+      if (replaceManualId) {
+        let existing = ((ch.levelManuals && ch.levelManuals[level]) || []).find(m => m.id === replaceManualId);
+        if (!existing) {
+          for (const lvKey of ["low", "medium", "high"]) {
+            const hit = ((ch.levelManuals && ch.levelManuals[lvKey]) || []).find(m => m.id === replaceManualId);
+            if (hit) { existing = hit; level = lvKey; break; }
+          }
+        }
+        if (!existing) return sendJson(res, 404, { error: "Target GeoGebra Manual to replace was not found." });
+        title = existing.title || title;
+        description = existing.description || description;
+        language = existing.language === "ta" ? "ta" : "en";
+      } else {
+        const langRes = parseVideoLanguageStrict(body.language, "en");
+        if (!langRes.ok) return sendJson(res, 400, { error: langRes.error });
+        language = langRes.value;
+      }
+      title = title || path.basename(fileName, ".pdf").replace(/[_-]+/g, " ");
     } else {
       if (!data.classes.some(c => Number(c.cls) === cls)) return sendJson(res, 404, { error: "Target class not found." });
       title = title || path.basename(fileName, ".pdf").replace(/[_-]+/g, " ");
@@ -2099,6 +2214,12 @@ function readRawChunkBody(req, maxBytes) {
             const u2 = vItem.pendingReplacement ? String(vItem.pendingReplacement.targetRelPath || "").replace(/^\/+/, "").toLowerCase() : "";
             if (u1 === norm || u2 === norm) return true;
           }
+          for (const gmItem of ((chItem.levelManuals && chItem.levelManuals[lvKey]) || [])) {
+            if (!gmItem || gmItem.id === replaceManualId) continue;
+            const u1 = String(gmItem.url || "").replace(/^\/+/, "").toLowerCase();
+            const u2 = gmItem.pendingReplacement ? String(gmItem.pendingReplacement.targetRelPath || "").replace(/^\/+/, "").toLowerCase() : "";
+            if (u1 === norm || u2 === norm) return true;
+          }
         }
       }
       for (const mItem of (data.manuals || [])) {
@@ -2110,7 +2231,7 @@ function readRawChunkBody(req, maxBytes) {
       return false;
     };
     const pathArgs = { kind, cls, termKey, chNo, level, language, fileName };
-    let targetRelPath = githubMedia.buildTargetRepoPath({ ...pathArgs, uniqueSuffix: replaceVideoId ? "" : uniqueSuffix });
+    let targetRelPath = githubMedia.buildTargetRepoPath({ ...pathArgs, uniqueSuffix: (replaceVideoId || replaceManualId) ? "" : uniqueSuffix });
     if (hasPathCollision(targetRelPath)) {
       targetRelPath = githubMedia.buildTargetRepoPath({ ...pathArgs, uniqueSuffix });
     }
@@ -2125,6 +2246,7 @@ function readRawChunkBody(req, maxBytes) {
       level,
       language,
       title,
+      description,
       fileName,
       totalSize,
       chunkSize,
@@ -2252,7 +2374,71 @@ function readRawChunkBody(req, maxBytes) {
       return sendJson(res, 201, { item: savedVideo, assembled, content: data, stats: computeStats(data) });
     }
 
-    // Manual PDF finalize
+    if (meta.kind === "chapter-manual") {
+      const ch = data.chapters.find(x => x.id === meta.chapterId);
+      if (!ch) return sendJson(res, 404, { error: "Target chapter not found." });
+      if (!ch.levelManuals) ch.levelManuals = { low: [], medium: [], high: [] };
+      if (!Array.isArray(ch.levelManuals[meta.level])) ch.levelManuals[meta.level] = [];
+
+      let savedManual;
+      if (meta.replaceManualId) {
+        const existing = ch.levelManuals[meta.level].find(m => m.id === meta.replaceManualId);
+        if (!existing) return sendJson(res, 404, { error: "Target GeoGebra Manual to replace no longer exists." });
+        existing.pendingReplacement = {
+          targetRelPath: assembled.targetRelPath,
+          stagedRepo: assembled.stagedRepo || "",
+          stagedPath: assembled.stagedPath || "",
+          stagedBlobSha: assembled.stagedBlobSha || "",
+          sizeBytes: assembled.sizeBytes,
+          sha256: assembled.sha256,
+          fileName: meta.fileName,
+          uploadedAt: nowIso,
+          verified: true
+        };
+        existing.updatedAt = nowIso;
+        savedManual = existing;
+      } else {
+        const dup = ch.levelManuals[meta.level].find(m =>
+          ((assembled.sha256 && m.sha256 === assembled.sha256) && (m.language || "en") === meta.language) ||
+          String(m.url || "").toLowerCase() === assembled.targetRelPath.toLowerCase()
+        );
+        if (dup) {
+          return sendJson(res, 200, { item: dup, duplicatePrevented: true, assembled, content: data, stats: computeStats(data) });
+        }
+        const nextOrder = ch.levelManuals[meta.level].reduce((m, x) => Math.max(m, Number(x.order || 0)), 0) + 1;
+        savedManual = {
+          id: slugId("gman"),
+          title: meta.title,
+          description: meta.description || "",
+          url: assembled.targetRelPath,
+          language: meta.language === "ta" ? "ta" : "en",
+          difficultyLevel: meta.level,
+          storage: "local",
+          sizeBytes: assembled.sizeBytes,
+          sha256: assembled.sha256,
+          order: nextOrder,
+          status: "draft",
+          uploadedAt: nowIso,
+          updatedAt: nowIso,
+          ...(assembled.stagedBlobSha ? {
+            stagedMedia: {
+              stagedRepo: assembled.stagedRepo,
+              stagedPath: assembled.stagedPath,
+              stagedBlobSha: assembled.stagedBlobSha,
+              targetRelPath: assembled.targetRelPath,
+              sizeBytes: assembled.sizeBytes,
+              sha256: assembled.sha256
+            }
+          } : {})
+        };
+        ch.levelManuals[meta.level].push(savedManual);
+      }
+      if (!ch.added) ch.added = analyticsStore.istDateKey();
+      await saveContentAsync(data, true);
+      return sendJson(res, 201, { item: savedManual, assembled, content: data, stats: computeStats(data) });
+    }
+
+    // Standalone Manual PDF finalize
     let savedManual;
     if (meta.replaceManualId) {
       const existing = data.manuals.find(m => m.id === meta.replaceManualId);
@@ -2333,6 +2519,7 @@ function readRawChunkBody(req, maxBytes) {
   if (pathname === "/api/github/preview" && (method === "GET" || method === "HEAD")) {
     const videoId = String(parsedUrl.searchParams.get("videoId") || "").trim();
     const manualId = String(parsedUrl.searchParams.get("manualId") || "").trim();
+    const chapterManualId = String(parsedUrl.searchParams.get("chapterManualId") || "").trim();
     const relParam = String(parsedUrl.searchParams.get("path") || "").trim().replace(/^\/+/, "");
     const data = await loadContentAsync();
 
@@ -2345,6 +2532,18 @@ function readRawChunkBody(req, maxBytes) {
           if (v) {
             stgInfo = v.pendingReplacement || v.stagedMedia || null;
             resolvedRel = (stgInfo && stgInfo.targetRelPath) || String(v.url || "").replace(/^\/+/, "");
+            break;
+          }
+        }
+        if (resolvedRel || stgInfo) break;
+      }
+    } else if (chapterManualId) {
+      for (const ch of (data.chapters || [])) {
+        for (const lv of ["low", "medium", "high"]) {
+          const gm = ((ch.levelManuals && ch.levelManuals[lv]) || []).find(x => x.id === chapterManualId);
+          if (gm) {
+            stgInfo = gm.pendingReplacement || gm.stagedMedia || null;
+            resolvedRel = (stgInfo && stgInfo.targetRelPath) || String(gm.url || "").replace(/^\/+/, "");
             break;
           }
         }
@@ -3131,6 +3330,165 @@ function readRawChunkBody(req, maxBytes) {
     return sendJson(res, 200, { ok: true, checkedCount, repairedCount, issues, content: data, stats: computeStats(data) });
   }
 
+  /* ---- Integrated Chapter GeoGebra Manual Management ---- */
+  if (pathname === "/api/chapter-manuals/assign" && method === "POST") {
+    const body = await readJsonBody(req);
+    const { sourceManualId, chapterId, level = "low", language = "en", title, description, status } = body;
+    if (!["low", "medium", "high"].includes(String(level).toLowerCase())) {
+      return sendJson(res, 400, { error: "Invalid difficulty level." });
+    }
+    const lv = String(level).toLowerCase();
+    const langRes = parseVideoLanguageStrict(language, "en");
+    if (!langRes.ok) return sendJson(res, 400, { error: langRes.error });
+
+    const data = await loadContentAsync();
+    const ch = data.chapters.find(x => x.id === chapterId);
+    if (!ch) return sendJson(res, 404, { error: "Target chapter not found." });
+
+    let srcManual = null;
+    if (sourceManualId) {
+      srcManual = data.manuals.find(m => m.id === sourceManualId);
+      if (!srcManual) return sendJson(res, 404, { error: "Source standalone GeoGebra Manual not found." });
+    }
+    const resolvedUrl = String((srcManual && srcManual.url) || body.url || "").trim();
+    if (!resolvedUrl || !isUrlSafe(resolvedUrl)) {
+      return sendJson(res, 400, { error: "Valid PDF source file path or URL is required." });
+    }
+    const resolvedTitle = String(title || (srcManual && srcManual.title) || "GeoGebra Manual").trim();
+    const resolvedDesc = String(description !== undefined ? description : ((srcManual && srcManual.description) || "")).trim();
+
+    if (!ch.levelManuals) ch.levelManuals = { low: [], medium: [], high: [] };
+    if (!Array.isArray(ch.levelManuals[lv])) ch.levelManuals[lv] = [];
+
+    const normUrl = resolvedUrl.replace(/^\/+/, "").toLowerCase();
+    const dup = ch.levelManuals[lv].find(m =>
+      String(m.url || "").replace(/^\/+/, "").toLowerCase() === normUrl &&
+      (m.language || "en") === langRes.value
+    );
+    if (dup) {
+      return sendJson(res, 200, { item: dup, duplicatePrevented: true, content: data, stats: computeStats(data) });
+    }
+
+    let resolvedSize = Number((srcManual && srcManual.sizeBytes) || body.sizeBytes || 0);
+    if (!resolvedSize && !IS_VERCEL && !/^https?:\/\//i.test(resolvedUrl)) {
+      const abs = safeResolveInside(PROJECT_ROOT, resolvedUrl.replace(/^\/+/, ""));
+      if (abs && fs.existsSync(abs)) {
+        try { resolvedSize = fs.statSync(abs).size; } catch {}
+      }
+    }
+
+    const nowIso = new Date().toISOString();
+    const nextOrder = ch.levelManuals[lv].reduce((m, x) => Math.max(m, Number(x.order || 0)), 0) + 1;
+    const assigned = {
+      id: slugId("gman"),
+      title: resolvedTitle,
+      description: resolvedDesc,
+      url: resolvedUrl,
+      language: langRes.value,
+      difficultyLevel: lv,
+      storage: /^https?:\/\//i.test(resolvedUrl) ? "external" : "local",
+      sizeBytes: resolvedSize,
+      ...(srcManual && srcManual.sha256 ? { sha256: srcManual.sha256 } : {}),
+      ...(srcManual ? { sourceManualId: srcManual.id } : {}),
+      order: nextOrder,
+      status: status === "published" ? "published" : "draft",
+      uploadedAt: nowIso,
+      updatedAt: nowIso
+    };
+    ch.levelManuals[lv].push(assigned);
+    if (!ch.added) ch.added = analyticsStore.istDateKey();
+    await saveContentAsync(data, assigned.status !== "published");
+    return sendJson(res, 201, { item: assigned, content: data, stats: computeStats(data) });
+  }
+
+  if (pathname === "/api/chapter-manuals/reorder" && method === "POST") {
+    const body = await readJsonBody(req);
+    const { chapterId, level, orderedIds } = body;
+    const data = await loadContentAsync();
+    const ch = data.chapters.find(x => x.id === chapterId);
+    if (!ch || !ch.levelManuals || !Array.isArray(ch.levelManuals[level])) {
+      return sendJson(res, 404, { error: "Chapter or GeoGebra Manual difficulty level not found." });
+    }
+    const list = ch.levelManuals[level];
+    const map = new Map(list.map(m => [m.id, m]));
+    const reordered = [];
+    (orderedIds || []).forEach((id, idx) => {
+      const m = map.get(id);
+      if (m) { m.order = idx + 1; reordered.push(m); map.delete(id); }
+    });
+    for (const leftover of map.values()) {
+      leftover.order = reordered.length + 1;
+      reordered.push(leftover);
+    }
+    ch.levelManuals[level] = reordered;
+    await saveContentAsync(data);
+    return sendJson(res, 200, { content: data, stats: computeStats(data) });
+  }
+
+  if (pathname.startsWith("/api/chapter-manuals/") && method === "PUT") {
+    const id = decodeURIComponent(pathname.slice("/api/chapter-manuals/".length));
+    const body = await readJsonBody(req);
+    const data = await loadContentAsync();
+    let foundCh = null, foundLv = null, foundIdx = -1;
+    for (const ch of data.chapters) {
+      for (const lv of ["low", "medium", "high"]) {
+        const arr = (ch.levelManuals && ch.levelManuals[lv]) || [];
+        const i = arr.findIndex(m => m.id === id);
+        if (i !== -1) { foundCh = ch; foundLv = lv; foundIdx = i; break; }
+      }
+      if (foundIdx !== -1) break;
+    }
+    if (foundIdx === -1) return sendJson(res, 404, { error: "GeoGebra Manual not found." });
+
+    const manual = foundCh.levelManuals[foundLv][foundIdx];
+    if (body.title !== undefined) {
+      const t = String(body.title || "").trim();
+      if (!t) return sendJson(res, 400, { error: "GeoGebra Manual title cannot be empty." });
+      manual.title = t;
+    }
+    if (body.description !== undefined) {
+      manual.description = String(body.description || "").trim();
+    }
+    if (body.status === "draft" || body.status === "published") manual.status = body.status;
+    if (body.language !== undefined) {
+      const langRes = parseVideoLanguageStrict(body.language, "");
+      if (!langRes.ok || !langRes.value) return sendJson(res, 400, { error: langRes.error || "Invalid language." });
+      manual.language = langRes.value;
+    }
+    if (body.level && ["low", "medium", "high"].includes(String(body.level).toLowerCase()) && body.level !== foundLv) {
+      const nextLv = String(body.level).toLowerCase();
+      foundCh.levelManuals[foundLv].splice(foundIdx, 1);
+      if (!foundCh.levelManuals) foundCh.levelManuals = { low: [], medium: [], high: [] };
+      if (!Array.isArray(foundCh.levelManuals[nextLv])) foundCh.levelManuals[nextLv] = [];
+      manual.difficultyLevel = nextLv;
+      manual.order = foundCh.levelManuals[nextLv].length + 1;
+      foundCh.levelManuals[nextLv].push(manual);
+    }
+    manual.updatedAt = new Date().toISOString();
+    await saveContentAsync(data);
+    return sendJson(res, 200, { item: manual, content: data, stats: computeStats(data) });
+  }
+
+  if (pathname.startsWith("/api/chapter-manuals/") && method === "DELETE") {
+    const id = decodeURIComponent(pathname.slice("/api/chapter-manuals/".length));
+    const data = await loadContentAsync();
+    let removed = null;
+    for (const ch of data.chapters) {
+      for (const lv of ["low", "medium", "high"]) {
+        const arr = (ch.levelManuals && ch.levelManuals[lv]) || [];
+        const i = arr.findIndex(m => m.id === id);
+        if (i !== -1) { removed = arr.splice(i, 1)[0]; break; }
+      }
+      if (removed) break;
+    }
+    if (!removed) return sendJson(res, 404, { error: "GeoGebra Manual not found." });
+    await saveContentAsync(data);
+    if (removed.url && cleanManualRefCount(data, removed.url) === 0) {
+      await tryDeleteManagedAssetAsync(MANUALS_ROOT, removed.url);
+    }
+    return sendJson(res, 200, { ok: true, content: data, stats: computeStats(data) });
+  }
+
   /* ---- Manual Management ---- */
   if (pathname === "/api/manuals/register" && method === "POST") {
     const body = await readJsonBody(req);
@@ -3166,7 +3524,7 @@ function readRawChunkBody(req, maxBytes) {
       const dup = data.manuals.find(m =>
         Number(m.cls) === cls &&
         String(m.chapterId || "") === String(chapterId || "") &&
-        String(m.url || "").trim().toLowerCase() === relUrl.toLowerCase()
+        String(m.url || "").trim().toLowerCase() === cleanUrl.toLowerCase()
       );
       if (dup) {
         return sendJson(res, 200, { item: dup, duplicatePrevented: true, content: data, stats: computeStats(data) });
@@ -3249,7 +3607,7 @@ function readRawChunkBody(req, maxBytes) {
       const dup = data.manuals.find(m =>
         Number(m.cls) === cls &&
         String(m.chapterId || "") === String(chapterId || "") &&
-        String(m.url || "").trim().toLowerCase() === relUrl.toLowerCase()
+        String(m.url || "").trim().toLowerCase() === cleanUrl.toLowerCase()
       );
       if (dup) {
         return sendJson(res, 200, { item: dup, duplicatePrevented: true, content: data, stats: computeStats(data) });
@@ -3671,7 +4029,7 @@ function readRawChunkBody(req, maxBytes) {
     }
   }
 
-  if (method === "GET" && ["/api/analytics/summary", "/api/analytics/classes", "/api/analytics/chapters", "/api/analytics/videos"].includes(pathname)) {
+  if (method === "GET" && ["/api/analytics/summary", "/api/analytics/classes", "/api/analytics/chapters", "/api/analytics/videos", "/api/analytics/manuals"].includes(pathname)) {
     try {
       const range = parsedUrl.searchParams.get("range") || "30d";
       const cls = parsedUrl.searchParams.get("cls") || "all";
@@ -3700,6 +4058,9 @@ function readRawChunkBody(req, maxBytes) {
       }
       if (pathname === "/api/analytics/videos") {
         return sendJson(res, 200, { range: report.range, timezone: report.timezone, startDate: report.startDate, endDate: report.endDate, updatedAt: report.updatedAt, cacheMeta: report.cacheMeta, storage: report.storage, videos: report.videos, difficulty: report.difficulty, languages: report.languages });
+      }
+      if (pathname === "/api/analytics/manuals") {
+        return sendJson(res, 200, { range: report.range, timezone: report.timezone, startDate: report.startDate, endDate: report.endDate, updatedAt: report.updatedAt, cacheMeta: report.cacheMeta, storage: report.storage, manuals: report.manuals, difficulty: report.difficulty, languages: report.languages });
       }
       return sendJson(res, 200, report);
     } catch (err) {

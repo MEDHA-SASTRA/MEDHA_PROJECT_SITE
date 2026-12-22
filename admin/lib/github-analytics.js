@@ -186,6 +186,8 @@ function createEmptyDayBucket(day) {
     videoSessions: {},
     videoCompletes: {},
     videoWatchSec: {},
+    manualOpens: {},
+    manualDownloads: {},
     processedBatches: [],
     migratedEventIds: []
   };
@@ -209,6 +211,8 @@ function normalizeDayBucket(day, raw) {
     videoSessions: Object.assign({}, raw.videoSessions || {}),
     videoCompletes: Object.assign({}, raw.videoCompletes || {}),
     videoWatchSec: Object.assign({}, raw.videoWatchSec || {}),
+    manualOpens: Object.assign({}, raw.manualOpens || {}),
+    manualDownloads: Object.assign({}, raw.manualDownloads || {}),
     processedBatches: Array.isArray(raw.processedBatches) ? raw.processedBatches.slice(-500) : [],
     migratedEventIds: Array.isArray(raw.migratedEventIds) ? raw.migratedEventIds.slice(-1000) : []
   };
@@ -241,6 +245,7 @@ async function commitFileWithRetry(cfg, relPath, messageFn, updaterFn, { maxRetr
       };
     }
 
+    // Optimistic concurrency conflict (409 or stale SHA 422): re-read & retry safely
     if ((putRes.status === 409 || putRes.status === 422) && attempt < maxRetries) {
       lastErr = new Error((putRes.json && putRes.json.message) || `Concurrent update conflict (${putRes.status})`);
       continue;
@@ -255,6 +260,7 @@ async function commitFileWithRetry(cfg, relPath, messageFn, updaterFn, { maxRetr
   });
 }
 
+// Per-day write coalescing queue within this Node/serverless container
 const activeDayQueues = new Map();
 
 function coalesceDayMutation(cfg, day, handlerFn) {

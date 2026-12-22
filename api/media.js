@@ -62,6 +62,11 @@ function collectPublishedBlobUrls() {
           registerUrl(v.url);
         }
       });
+      ((ch.levelManuals && ch.levelManuals[lv]) || []).forEach(m => {
+        if (m && m.url && m.status === "published") {
+          registerUrl(m.url);
+        }
+      });
     });
   });
 
@@ -190,6 +195,10 @@ module.exports = async function handler(req, res) {
 
     res.statusCode = upstream.status;
     res.setHeader("Content-Type", resolveMimeType(upstream.headers.get("content-type"), decodedQueryPath));
+    if (urlObj.searchParams.get("download") === "1") {
+      const dlName = path.basename(decodedQueryPath).replace(/["\r\n]/g, "") || "geogebra-manual.pdf";
+      res.setHeader("Content-Disposition", `attachment; filename="${dlName}"`);
+    }
     res.setHeader("Accept-Ranges", upstream.headers.get("accept-ranges") || "bytes");
     for (const h of ["content-length", "content-range", "etag", "last-modified"]) {
       const val = upstream.headers.get(h);

@@ -316,11 +316,17 @@ function buildTargetRepoPath({ kind, cls, termKey, chNo, level, language, fileNa
   const safeBase = sanitizeSlug(rawBase, kind === "manual" ? "manual" : "video");
   const finalName = uniqueSuffix ? `${safeBase}_${uniqueSuffix}${ext}` : `${safeBase}${ext}`;
 
-  if (kind === "manual") {
+  if (kind === "manual" || kind === "chapter-manual") {
     const parts = ["manuals", `Class_${Number(cls)}`];
     const isFullSyllabusClass = [8, 9].includes(Number(cls));
     if (!isFullSyllabusClass && termKey !== null && termKey !== undefined && String(termKey) !== "" && String(termKey) !== "direct" && String(termKey) !== "full") {
       parts.push(`Term_${sanitizeSlug(String(termKey))}`);
+    }
+    const hasChapterLevel = chNo !== undefined && chNo !== null && String(chNo) !== "" && level;
+    if (kind === "chapter-manual" || hasChapterLevel) {
+      const lang = String(language || "").trim().toLowerCase() === "ta" ? "ta" : "en";
+      const capLevel = level === "medium" ? "Medium" : (level === "high" ? "High" : "Easy");
+      parts.push(`Chapter_${Number(chNo || 1)}`, capLevel, lang);
     }
     parts.push(finalName);
     return parts.join("/");

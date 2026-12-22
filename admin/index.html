@@ -68,8 +68,8 @@
         <button type="button" class="nav-item" data-view="classes"><span class="nav-ic">🏫</span><span>Classes</span></button>
         <button type="button" class="nav-item" data-view="terms"><span class="nav-ic">🗂️</span><span>Terms</span></button>
         <button type="button" class="nav-item" data-view="chapters"><span class="nav-ic">📘</span><span>Chapters</span></button>
-        <button type="button" class="nav-item" data-view="videos"><span class="nav-ic">🎬</span><span>Videos</span></button>
-        <button type="button" class="nav-item" data-view="manuals"><span class="nav-ic">📄</span><span>Manuals</span></button>
+        <button type="button" class="nav-item" data-view="videos"><span class="nav-ic">🎬</span><span>Videos &amp; Manuals</span></button>
+        <button type="button" class="nav-item" data-view="manuals"><span class="nav-ic">📄</span><span>GeoGebra Manuals Library</span></button>
         <button type="button" class="nav-item" data-view="publish"><span class="nav-ic">🚀</span><span>Publish</span><span id="navPendingBadge" class="badge-pill" hidden>0</span></button>
       </nav>
 
@@ -193,8 +193,8 @@
           <div class="panel">
             <div class="panel-head">
               <div>
-                <h3>Video Management</h3>
-                <p class="muted-text">Upload, preview, replace, delete, and reorder Low, Medium, and High-level videos.</p>
+                <h3>Video &amp; GeoGebra Manual Management</h3>
+                <p class="muted-text">Upload, preview, replace, delete, and reorder Easy, Medium, and High-level videos and GeoGebra Manuals.</p>
               </div>
               <div class="head-controls">
                 <select id="videoClassSelect" class="select-input" aria-label="Select class"></select>
@@ -204,7 +204,7 @@
             </div>
 
             <div class="level-tabs" id="videoLevelTabs" role="tablist">
-              <button type="button" class="level-tab active" data-level="low">Low Level</button>
+              <button type="button" class="level-tab active" data-level="low">Easy Level</button>
               <button type="button" class="level-tab" data-level="medium">Medium Level</button>
               <button type="button" class="level-tab" data-level="high">High Level</button>
             </div>
@@ -286,6 +286,72 @@
               </div>
             </div>
 
+            <div id="chManualSection" class="split-grid" style="margin-top:20px;padding-top:18px;border-top:1px solid var(--line)">
+              <div class="sub-card">
+                <div class="sub-card-head">
+                  <h4 id="chManualFormHeading">Add GeoGebra Manual</h4>
+                  <button type="button" class="btn btn-ghost btn-xs" id="chManualAssignExistingBtn">Assign Existing Manual</button>
+                </div>
+                <div id="chManualReplaceContext" class="alert-box alert-info" style="margin-bottom:10px" hidden></div>
+                <form id="chManualUploadForm" class="stack-form">
+                  <input type="hidden" id="replaceChManualId" value="">
+                  <div class="field-row">
+                    <div class="field">
+                      <label for="chManualLangInput">Language</label>
+                      <select id="chManualLangInput" class="select-input">
+                        <option value="en" selected>English</option>
+                        <option value="ta">தமிழ் (Tamil)</option>
+                      </select>
+                    </div>
+                    <div class="field">
+                      <label for="chManualTitleInput">GeoGebra Manual Title</label>
+                      <input id="chManualTitleInput" type="text" placeholder="Auto-filled from PDF file name">
+                    </div>
+                  </div>
+                  <div class="field">
+                    <label for="chManualDescInput">Description (optional)</label>
+                    <textarea id="chManualDescInput" rows="2" placeholder="Optional student notes about this GeoGebra Manual"></textarea>
+                  </div>
+                  <div class="field">
+                    <label for="chManualFileInput" id="chManualFileLabel">Upload GeoGebra Manual (.pdf — multiple files supported, chunked GitHub storage, max 95 MB)</label>
+                    <input id="chManualFileInput" type="file" accept=".pdf,application/pdf" multiple>
+                    <p id="chManualSizeHint" class="field-hint"></p>
+                  </div>
+                  <div id="chManualProgressWrap" class="upload-status-box" hidden>
+                    <div class="progress-wrap">
+                      <div class="progress-track"><div id="chManualProgressBar" class="progress-fill"></div></div>
+                      <span id="chManualProgressText" class="muted-text">0%</span>
+                    </div>
+                    <div class="upload-status-meta">
+                      <span id="chManualUploadStatusText" class="muted-text">Preparing upload…</span>
+                      <span id="chManualUploadBytesText" class="code-chip">0 KB / 0 KB</span>
+                    </div>
+                    <div class="upload-status-actions">
+                      <button type="button" class="btn btn-ghost btn-xs" id="chManualCancelUploadBtn" hidden>Cancel Upload</button>
+                      <button type="button" class="btn btn-primary btn-xs" id="chManualRetryUploadBtn" hidden>Retry Upload</button>
+                    </div>
+                  </div>
+                  <div class="form-actions">
+                    <button type="submit" class="btn btn-primary" id="chManualSubmitBtn">Upload GeoGebra Manual &amp; Save Draft</button>
+                    <button type="button" class="btn btn-ghost" id="chManualCancelReplaceBtn" hidden>Cancel Replace</button>
+                  </div>
+                </form>
+              </div>
+
+              <div class="sub-card">
+                <div class="sub-card-head">
+                  <h4 id="chManualListHeading">GeoGebra Manuals in Selected Level</h4>
+                  <span id="chManualFolderHint" class="code-chip"></span>
+                </div>
+                <div class="lang-filter-tabs" id="chManualLangFilterTabs" role="tablist" aria-label="Filter GeoGebra Manuals by language">
+                  <button type="button" class="lang-filter-tab active" data-chman-lang="all">All (0)</button>
+                  <button type="button" class="lang-filter-tab" data-chman-lang="en">English (0)</button>
+                  <button type="button" class="lang-filter-tab" data-chman-lang="ta">தமிழ் (0)</button>
+                </div>
+                <div id="chManualItemsList" class="stack-list"></div>
+              </div>
+            </div>
+
             <div id="batchReplacePanel" class="sub-card" style="margin-top:18px" hidden></div>
           </div>
         </section>
@@ -295,21 +361,21 @@
           <div class="panel">
             <div class="panel-head">
               <div>
-                <h3>PDF Manual Management</h3>
-                <p class="muted-text">Upload, preview, replace, and assign PDF manuals to classes, terms, or individual chapters.</p>
+                <h3>GeoGebra Manual Management</h3>
+                <p class="muted-text">Upload standalone GeoGebra Manuals or assign existing manuals to any chapter, difficulty level, and language without re-uploading.</p>
               </div>
               <div class="head-controls">
-                <select id="manualFilterClass" class="select-input" aria-label="Filter manuals by class"></select>
+                <select id="manualFilterClass" class="select-input" aria-label="Filter GeoGebra Manuals by class"></select>
               </div>
             </div>
 
             <div class="split-grid">
               <div class="sub-card">
-                <h4 id="manualFormHeading">Upload PDF Manual</h4>
+                <h4 id="manualFormHeading">Upload GeoGebra Manual</h4>
                 <form id="manualUploadForm" class="stack-form">
                   <input type="hidden" id="replaceManualId" value="">
                   <div class="field">
-                    <label for="manualTitleInput">Manual Title</label>
+                    <label for="manualTitleInput">GeoGebra Manual Title</label>
                     <input id="manualTitleInput" type="text" required placeholder="e.g. Class 8 Algebra Manual">
                   </div>
                   <div class="field-row">
@@ -327,7 +393,7 @@
                     <select id="manualChapterInput" class="select-input"></select>
                   </div>
                   <div class="field">
-                    <label for="manualFileInput" id="manualFileLabel">PDF File (.pdf — direct chunked GitHub storage, max 95 MB, warn > 50 MB)</label>
+                    <label for="manualFileInput" id="manualFileLabel">GeoGebra Manual File (.pdf — direct chunked GitHub storage, max 95 MB, warn > 50 MB)</label>
                     <input id="manualFileInput" type="file" accept=".pdf,application/pdf">
                   </div>
                   <div id="manualProgressWrap" class="upload-status-box" hidden>
@@ -345,14 +411,14 @@
                     </div>
                   </div>
                   <div class="form-actions">
-                    <button type="submit" class="btn btn-primary" id="manualSubmitBtn">Upload PDF &amp; Save Draft</button>
+                    <button type="submit" class="btn btn-primary" id="manualSubmitBtn">Upload GeoGebra Manual &amp; Save Draft</button>
                     <button type="button" class="btn btn-ghost" id="manualCancelReplaceBtn" hidden>Cancel Replace</button>
                   </div>
                 </form>
               </div>
 
               <div class="sub-card">
-                <h4>Existing Manuals</h4>
+                <h4>Existing Standalone GeoGebra Manuals</h4>
                 <div id="manualsList" class="stack-list"></div>
               </div>
             </div>
@@ -437,9 +503,9 @@
               <div class="head-controls">
                 <select id="anaFilterClass" class="select-input" aria-label="Filter analytics by class"></select>
                 <select id="anaFilterTerm" class="select-input" aria-label="Filter analytics by term"></select>
-                <select id="anaFilterLevel" class="select-input" aria-label="Filter videos by difficulty">
+                <select id="anaFilterLevel" class="select-input" aria-label="Filter analytics by difficulty">
                   <option value="all">All Difficulty Levels</option>
-                  <option value="low">Low Level</option>
+                  <option value="low">Easy Level</option>
                   <option value="medium">Medium Level</option>
                   <option value="high">High Level</option>
                 </select>
@@ -494,7 +560,7 @@
               <div class="panel chart-panel">
                 <div class="panel-head">
                   <h4>Difficulty-Wise Analytics</h4>
-                  <span class="muted-text">Low Level · Medium Level · High Level</span>
+                  <span class="muted-text">Easy Level · Medium Level · High Level</span>
                 </div>
                 <div id="chartDifficulty" class="chart-box"></div>
               </div>
@@ -545,6 +611,21 @@
                 </div>
               </div>
               <div id="analyticsVideosTable" class="table-wrap"></div>
+            </div>
+
+            <!-- GeoGebra Manual Engagement -->
+            <div class="panel" id="analyticsManualsPanel">
+              <div class="panel-head">
+                <div>
+                  <h3>GeoGebra Manual Engagement</h3>
+                  <p class="muted-text">GeoGebra Manual opens and downloads by chapter, difficulty level, and language (tracked independently of video views).</p>
+                </div>
+                <div class="head-controls">
+                  <input type="search" id="anaManualSearch" class="select-input" placeholder="Search GeoGebra Manual..." aria-label="Search GeoGebra Manual analytics">
+                </div>
+              </div>
+              <div id="analyticsManualBreakdown" class="manual-eng-summary" style="margin-bottom:14px"></div>
+              <div id="analyticsManualsTable" class="table-wrap"></div>
             </div>
           </div>
         </section>

@@ -92,9 +92,9 @@ let TERM_OPTIONS = {
     { id: "full", label: "Full Syllabus" }
   ]
 };
-/* Video difficulty levels and supported languages available inside each chapter card. */
+/* Video & GeoGebra Manual difficulty levels and supported languages available inside each chapter card. */
 const VIDEO_LEVELS = [
-  { key: "low", label: "Low Level" },
+  { key: "low", label: "Easy Level" },
   { key: "medium", label: "Medium Level" },
   { key: "high", label: "High Level" }
 ];
@@ -1321,30 +1321,91 @@ function getLevelVideos(l, levelKey, langKey = null) {
 function getVideos(l) {
   return VIDEO_LEVELS.reduce((all, lv) => all.concat(getLevelVideos(l, lv.key)), []);
 }
-const has = l => getVideos(l).length > 0;
+function normalizeManualList(entry, chId = "", lvKey = "") {
+  if (!entry) return [];
+  const arr = Array.isArray(entry) ? entry : [entry];
+  return arr.filter(Boolean).map((m, i) => {
+    const fallbackId = chId ? `${chId}-${lvKey || "low"}-man${i + 1}` : "";
+    if (typeof m === "string") {
+      const u = m.trim();
+      if (!u) return null;
+      return { id: fallbackId, title: `GeoGebra Manual ${i + 1}`, description: "", url: cleanPath(u), language: "en", difficultyLevel: lvKey || "low", sizeBytes: 0 };
+    }
+    if (typeof m === "object" && m) {
+      const u = (m.url || m.src || "").trim();
+      if (!u) return null;
+      return {
+        id: m.id || fallbackId,
+        title: m.title || m.name || `GeoGebra Manual ${i + 1}`,
+        description: m.description ? String(m.description).trim() : "",
+        url: cleanPath(u),
+        language: normalizeVideoLanguage(m.language),
+        difficultyLevel: m.difficultyLevel || lvKey || "low",
+        sizeBytes: Number(m.sizeBytes || 0)
+      };
+    }
+    return null;
+  }).filter(Boolean);
+}
+function getLevelManuals(l, levelKey, langKey = null) {
+  if (!l || !l.levelManuals) return [];
+  const chId = l.id || (l.cls ? `c${l.cls}-${l.term || "direct"}-ch${l.no || 0}` : "");
+  const list = Object.prototype.hasOwnProperty.call(l.levelManuals, levelKey)
+    ? normalizeManualList(l.levelManuals[levelKey], chId, levelKey)
+    : [];
+  if (langKey === "en" || langKey === "ta") {
+    return list.filter(m => normalizeVideoLanguage(m.language) === langKey);
+  }
+  return list;
+}
+function getChapterIntegratedManuals(l) {
+  return VIDEO_LEVELS.reduce((all, lv) => all.concat(getLevelManuals(l, lv.key)), []);
+}
+function formatManualSize(bytes) {
+  const n = Number(bytes || 0);
+  if (!Number.isFinite(n) || n <= 0) return "";
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+const has = l => getVideos(l).length > 0 || getChapterIntegratedManuals(l).length > 0;
 const thumbOf = l => l.image || "src/cards/default.svg";
 function lessonCard(l, index = 0) {
   const t = thumbOf(l);
   const idx = LESSONS.indexOf(l);
   const isOpen = state.chapter === idx;
-  const availLevels = VIDEO_LEVELS.filter(lv => getLevelVideos(l, lv.key).length > 0).length;
-  const statusText = availLevels
-    ? `${availLevels} of ${VIDEO_LEVELS.length} video level${availLevels === 1 ? "" : "s"} available`
-    : "Videos coming soon";
+  const totalVids = getVideos(l).length;
+  const totalMans = getChapterIntegratedManuals(l).length;
+  const availLevels = VIDEO_LEVELS.filter(lv => getLevelVideos(l, lv.key).length > 0 || getLevelManuals(l, lv.key).length > 0).length;
+  let statusText = "Content coming soon";
+  if (availLevels > 0) {
+    const kindNote = (totalVids > 0 && totalMans > 0)
+      ? "Videos & GeoGebra Manuals"
+      : (totalMans > 0 ? "GeoGebra Manuals" : "Videos");
+    statusText = `${availLevels} of ${VIDEO_LEVELS.length} level${availLevels === 1 ? "" : "s"} available (${kindNote})`;
+  }
   const drawerId = `levels-${idx}-${index}`;
   const delay = (Math.min(index * 0.045, 0.45)).toFixed(3);
   const levelButtons = VIDEO_LEVELS.map(lv => {
     const lvVids = getLevelVideos(l, lv.key);
-    const available = lvVids.length > 0;
-    const badge = available ? (lvVids.length > 1 ? `${lvVids.length} videos` : "Available") : "Not added yet";
-    return `<button type="button" class="level-btn ${available ? "is-available" : "is-unavailable"}" data-level-lesson="${idx}" data-level-key="${lv.key}" aria-label="${esc(lv.label)} for Chapter ${l.no}: ${esc(l.title)} (${badge})"><span class="level-name"><span class="level-dot" aria-hidden="true"></span>${esc(lv.label)}</span><span class="level-status">${available ? "▶ " + badge : badge}</span></button>`;
+    const lvMans = getLevelManuals(l, lv.key);
+    const available = lvVids.length > 0 || lvMans.length > 0;
+    let badge = "Not added yet";
+    let statusPrefix = "";
+    if (lvVids.length > 0 && lvMans.length > 0) {
+      badge = `${lvVids.length} video${lvVids.length === 1 ? "" : "s"} · ${lvMans.length} manual${lvMans.length === 1 ? "" : "s"}`;
+      statusPrefix = "▶ ";
+    } else if (lvVids.length > 0) {
+      badge = lvVids.length > 1 ? `${lvVids.length} videos` : "Available";
+      statusPrefix = "▶ ";
+    } else if (lvMans.length > 0) {
+      badge = `${lvMans.length} manual${lvMans.length === 1 ? "" : "s"}`;
+      statusPrefix = "📄 ";
+    }
+    return `<button type="button" class="level-btn ${available ? "is-available" : "is-unavailable"}" data-level-lesson="${idx}" data-level-key="${lv.key}" aria-label="${esc(lv.label)} for Chapter ${l.no}: ${esc(l.title)} (${badge})"><span class="level-name"><span class="level-dot" aria-hidden="true"></span>${esc(lv.label)}</span><span class="level-status">${statusPrefix}${esc(badge)}</span></button>`;
   }).join("");
-  const chManuals = (l.id && CHAPTER_MANUALS[l.id]) ? CHAPTER_MANUALS[l.id] : [];
-  const chManualBtn = chManuals.length
-    ? `<button type="button" class="level-btn is-available" data-chapter-manual="${idx}" aria-label="Chapter Manual for Chapter ${l.no}: ${esc(l.title)} (${chManuals.length} PDF)"><span class="level-name"><span class="level-dot" aria-hidden="true"></span>GeoGebra Manual</span><span class="level-status">📄 ${chManuals.length} PDF${chManuals.length === 1 ? "" : "s"}</span></button>`
-    : "";
   return `<article class="card chapter-card${isOpen ? " is-open" : ""}" data-chapter-idx="${idx}" style="--card-index:${index};animation-delay:${delay}s"><div class="thumb" style="background-image:linear-gradient(180deg,rgba(18,18,43,.18),rgba(18,18,43,.55)),url('${esc(t)}')">${l.duration ? `<span class="dur">${esc(l.duration)}</span>` : ""}</div>
- <div class="cbody"><h3>Chapter ${l.no}: ${esc(l.title)}</h3><p class="chapter-meta">${esc(label(l))}${l.desc ? " · " + esc(l.desc) : ""} · <span class="chapter-avail">${statusText}</span></p><div class="acts"><button type="button" class="btn sm geo chapter-toggle" data-chapter-toggle="${idx}" aria-expanded="${isOpen}" aria-controls="${drawerId}"><span class="chapter-toggle-label">${isOpen ? "Hide Video Levels" : "Select Video Level"}</span><span class="chapter-caret" aria-hidden="true">▾</span></button></div><div id="${drawerId}" class="level-drawer" aria-hidden="${!isOpen}"><div class="level-drawer-inner"><div class="level-list" role="group" aria-label="Video levels for Chapter ${l.no}: ${esc(l.title)}">${levelButtons}${chManualBtn}</div></div></div></div></article>`;
+ <div class="cbody"><h3>Chapter ${l.no}: ${esc(l.title)}</h3><p class="chapter-meta">${esc(label(l))}${l.desc ? " · " + esc(l.desc) : ""} · <span class="chapter-avail">${esc(statusText)}</span></p><div class="acts"><button type="button" class="btn sm geo chapter-toggle" data-chapter-toggle="${idx}" aria-expanded="${isOpen}" aria-controls="${drawerId}"><span class="chapter-toggle-label">${isOpen ? "Hide Difficulty Levels" : "Select Difficulty Level"}</span><span class="chapter-caret" aria-hidden="true">▾</span></button></div><div id="${drawerId}" class="level-drawer" aria-hidden="${!isOpen}"><div class="level-drawer-inner"><div class="level-list" role="group" aria-label="Difficulty levels for Chapter ${l.no}: ${esc(l.title)}">${levelButtons}</div></div></div></div></article>`;
 }
 function getManuals(c, term) {
   let m = MANUALS[c];
@@ -1437,9 +1498,7 @@ function renderResults() {
     }
     list = LESSONS.filter(l => l.cls === state.cls && (!(opts && opts.length) || String(l.term) === String(state.term)));
   } else { box.innerHTML = '<div class="empty">Select a class above to view its chapters.</div>'; positionResults(); return }
-  const showExtras = !q && state.cls && (!(TERM_OPTIONS[state.cls] && TERM_OPTIONS[state.cls].length) || state.term);
-  const mc = showExtras ? manualCard(state.cls, state.term, list.length) : "";
-  box.innerHTML = head + (list.length || mc ? `<div class="grid">${list.map((l, i) => lessonCard(l, i)).join("")}${mc}</div>` : '<div class="empty">No chapters found. Try another word or select a class.</div>');
+  box.innerHTML = head + (list.length ? `<div class="grid">${list.map((l, i) => lessonCard(l, i)).join("")}</div>` : '<div class="empty">No chapters found. Try another word or select a class.</div>');
   positionResults();
   if (window.observeReveals) window.observeReveals();
 }
@@ -1460,7 +1519,7 @@ function toggleChapterCard(card) {
       if (ob) {
         ob.setAttribute("aria-expanded", "false");
         const lbl = ob.querySelector(".chapter-toggle-label");
-        if (lbl) lbl.textContent = "Select Video Level";
+        if (lbl) lbl.textContent = "Select Difficulty Level";
       }
       const od = other.querySelector(".level-drawer");
       if (od) od.setAttribute("aria-hidden", "true");
@@ -1472,7 +1531,7 @@ function toggleChapterCard(card) {
     if (btn) {
       btn.setAttribute("aria-expanded", "true");
       const lbl = btn.querySelector(".chapter-toggle-label");
-      if (lbl) lbl.textContent = "Hide Video Levels";
+      if (lbl) lbl.textContent = "Hide Difficulty Levels";
     }
     const drawer = card.querySelector(".level-drawer");
     if (drawer) drawer.setAttribute("aria-hidden", "false");
@@ -1485,12 +1544,23 @@ function toggleChapterCard(card) {
 document.addEventListener("click", e => {
   const lvBtn = e.target.closest(".level-btn");
   if (lvBtn) {
-    if (lvBtn.dataset.chapterManual !== undefined) {
-      openChapterManuals(+lvBtn.dataset.chapterManual);
-      return;
-    }
     openVideoModal(+lvBtn.dataset.levelLesson, lvBtn.dataset.levelKey);
     return;
+  }
+  const trackManualLink = e.target.closest("a[data-manual-track]");
+  if (trackManualLink && window.MEDHA_TRACKER) {
+    const lessonIdx = Number(trackManualLink.dataset.manualLesson);
+    const l = LESSONS[lessonIdx];
+    const lvKey = trackManualLink.dataset.manualLevel || "low";
+    const mId = trackManualLink.dataset.manualId || "";
+    const mLang = trackManualLink.dataset.manualLang || "en";
+    const manuals = getLevelManuals(l, lvKey, mLang);
+    const mObj = manuals.find(x => String(x.id) === String(mId)) || { id: mId, language: mLang };
+    if (trackManualLink.dataset.manualTrack === "download") {
+      window.MEDHA_TRACKER.trackManualDownload(l, lvKey, mObj);
+    } else {
+      window.MEDHA_TRACKER.trackManualOpen(l, lvKey, mObj);
+    }
   }
   const t = e.target.closest("button");
   if (t) {
@@ -1664,10 +1734,52 @@ function attachVideoUiLifecycle(containerEl, url) {
 }
 function renderLanguageTabsHtml(idx, levelKey, activeLang, enCount, taCount) {
   const counts = { en: enCount, ta: taCount };
-  return `<div class="lang-tabs" role="tablist" aria-label="Video Language">${VIDEO_LANGUAGES.map(lang => {
+  return `<div class="lang-tabs" role="tablist" aria-label="Content Language">${VIDEO_LANGUAGES.map(lang => {
     const active = lang.key === activeLang;
     return `<button type="button" role="tab" aria-selected="${active}" class="lang-tab${active ? " active" : ""}" data-switch-lang="${lang.key}" data-lang-lesson="${idx}" data-lang-level="${esc(levelKey)}">${esc(lang.label)} (${counts[lang.key] || 0})</button>`;
   }).join("")}</div>`;
+}
+function renderManualsSectionHtml(lessonIdx, l, levelKey, manuals) {
+  if (!manuals || !manuals.length) return "";
+  const pdfIconSvg = '<svg class="manual-pdf-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>';
+  return `
+    <section class="manuals-section" aria-label="GeoGebra Manuals">
+      <div class="manuals-section-head">
+        <h4>GeoGebra Manuals</h4>
+        <span class="manuals-count">${manuals.length} ${manuals.length === 1 ? "Manual" : "Manuals"}</span>
+      </div>
+      <div class="manuals-list">
+        ${manuals.map(m => {
+          const viewUrl = cleanPath(m.url);
+          const dlUrl = viewUrl.startsWith("/api/media?") ? `${viewUrl}&download=1` : viewUrl;
+          const fileNameSlug = `${String(m.title || "geogebra-manual").replace(/[^\w.-]+/g, "_")}.pdf`;
+          const sizeStr = formatManualSize(m.sizeBytes);
+          const langNorm = normalizeVideoLanguage(m.language);
+          return `
+            <div class="manual-row">
+              <div class="manual-row-main">
+                <span class="manual-row-icon" aria-hidden="true">${pdfIconSvg}</span>
+                <div class="manual-row-text">
+                  <div class="manual-row-title">${esc(m.title)}${sizeStr ? ` <span class="manual-row-size">${esc(sizeStr)}</span>` : ""}</div>
+                  ${m.description ? `<div class="manual-row-desc">${esc(m.description)}</div>` : ""}
+                </div>
+              </div>
+              <div class="manual-row-actions">
+                <a class="btn sm manual-row-btn" href="${esc(viewUrl)}" target="_blank" rel="noopener noreferrer" data-manual-track="open" data-manual-lesson="${lessonIdx}" data-manual-level="${esc(levelKey)}" data-manual-id="${esc(m.id)}" data-manual-lang="${esc(langNorm)}">View Manual ↗</a>
+                <a class="btn sm ghost manual-row-btn" href="${esc(dlUrl)}" download="${esc(fileNameSlug)}" data-manual-track="download" data-manual-lesson="${lessonIdx}" data-manual-level="${esc(levelKey)}" data-manual-id="${esc(m.id)}" data-manual-lang="${esc(langNorm)}">Download Manual</a>
+              </div>
+            </div>
+          `;
+        }).join("")}
+      </div>
+    </section>
+  `;
+}
+function pickDefaultModalLang(enVids, taVids, enMans, taMans, langOverride = null) {
+  if (langOverride) return normalizeVideoLanguage(langOverride);
+  if (enVids.length > 0 || enMans.length > 0) return "en";
+  if (taVids.length > 0 || taMans.length > 0) return "ta";
+  return "en";
 }
 function openVideoModal(idx, levelKey = "low", langOverride = null) {
   if (window.MEDHA_TRACKER) window.MEDHA_TRACKER.stopActiveVideo(langOverride ? "switch_language" : "open_modal");
@@ -1678,36 +1790,39 @@ function openVideoModal(idx, levelKey = "low", langOverride = null) {
   const allVids = getLevelVideos(l, levelKey);
   const enVids = allVids.filter(v => normalizeVideoLanguage(v.language) === "en");
   const taVids = allVids.filter(v => normalizeVideoLanguage(v.language) === "ta");
-  const activeLang = langOverride
-    ? normalizeVideoLanguage(langOverride)
-    : (enVids.length > 0 ? "en" : (taVids.length > 0 ? "ta" : "en"));
+  const enMans = getLevelManuals(l, levelKey, "en");
+  const taMans = getLevelManuals(l, levelKey, "ta");
+
+  const activeLang = pickDefaultModalLang(enVids, taVids, enMans, taMans, langOverride);
   const langInfo = videoLangInfo(activeLang);
   const vids = activeLang === "ta" ? taVids : enVids;
-  const tabsHtml = renderLanguageTabsHtml(idx, levelKey, activeLang, enVids.length, taVids.length);
+  const mans = activeLang === "ta" ? taMans : enMans;
+  const tabsHtml = renderLanguageTabsHtml(idx, levelKey, activeLang, enVids.length + enMans.length, taVids.length + taMans.length);
+  const manualsHtml = renderManualsSectionHtml(idx, l, levelKey, mans);
 
-  if (!allVids.length) {
-    $("#dt").textContent = `${label(l)} · Chapter ${l.no}: ${l.title} — ${lvName}`;
-    $("#dm").innerHTML = `<div class="player"><div><b>Video not available yet</b><br>The ${esc(lvName)} video for this chapter has not been uploaded yet.</div></div>`;
-    $("#dd").innerHTML = `${tabsHtml}<div class="lang-empty-msg">${esc(langInfo.emptyMessage)}</div>`;
-    if (!dlg.open) dlg.showModal();
-    return;
-  }
-
-  if (!vids.length) {
-    $("#dt").textContent = `${label(l)} · Chapter ${l.no}: ${l.title} — ${lvName} · ${langInfo.label}`;
-    $("#dm").innerHTML = "";
-    $("#dd").innerHTML = `${tabsHtml}<div class="lang-empty-msg">${esc(langInfo.emptyMessage)}</div>`;
-    if (!dlg.open) dlg.showModal();
-    return;
-  }
-
-  if (!langOverride && vids.length === 1) {
+  if (vids.length > 0 && !langOverride && vids.length === 1) {
     playChapterVideo(idx, 0, levelKey, activeLang);
     return;
   }
 
   $("#dt").textContent = `${label(l)} · Chapter ${l.no}: ${l.title} — ${lvName} · ${langInfo.label}`;
   $("#dm").innerHTML = "";
+
+  if (!vids.length && !mans.length) {
+    const emptyMsg = activeLang === "ta"
+      ? `${lvName} (${langInfo.label}) காணொளிகள் மற்றும் GeoGebra கையேடுகள் விரைவில் கிடைக்கும்.`
+      : `No videos or GeoGebra Manuals are available yet for ${lvName} (${langInfo.displayLabel}).`;
+    $("#dd").innerHTML = `${tabsHtml}<div class="lang-empty-msg">${esc(emptyMsg)}</div>`;
+    if (!dlg.open) dlg.showModal();
+    return;
+  }
+
+  if (!vids.length && mans.length) {
+    $("#dd").innerHTML = `${tabsHtml}${manualsHtml}`;
+    if (!dlg.open) dlg.showModal();
+    return;
+  }
+
   $("#dd").innerHTML = `
     ${tabsHtml}
     <p style="margin:0 0 12px;color:var(--muted);font-size:.92rem">${esc(lvName)} (${esc(langInfo.label)}) has ${vids.length} demo video${vids.length === 1 ? "" : "s"}. Select a video to play:</p>
@@ -1719,6 +1834,7 @@ function openVideoModal(idx, levelKey = "low", langOverride = null) {
         </button>
       `).join("")}
     </div>
+    ${manualsHtml}
   `;
   if (!dlg.open) dlg.showModal();
 }
@@ -1731,14 +1847,18 @@ function playChapterVideo(lessonIdx, videoIdx, levelKey = "low", langOverride = 
   const allVids = getLevelVideos(l, levelKey);
   const enVids = allVids.filter(v => normalizeVideoLanguage(v.language) === "en");
   const taVids = allVids.filter(v => normalizeVideoLanguage(v.language) === "ta");
-  const activeLang = langOverride
-    ? normalizeVideoLanguage(langOverride)
-    : (enVids.length > 0 ? "en" : (taVids.length > 0 ? "ta" : "en"));
+  const enMans = getLevelManuals(l, levelKey, "en");
+  const taMans = getLevelManuals(l, levelKey, "ta");
+
+  const activeLang = pickDefaultModalLang(enVids, taVids, enMans, taMans, langOverride);
   const langInfo = videoLangInfo(activeLang);
   const vids = activeLang === "ta" ? taVids : enVids;
+  const mans = activeLang === "ta" ? taMans : enMans;
   const current = vids[videoIdx];
   if (!current) return;
-  const tabsHtml = renderLanguageTabsHtml(lessonIdx, levelKey, activeLang, enVids.length, taVids.length);
+
+  const tabsHtml = renderLanguageTabsHtml(lessonIdx, levelKey, activeLang, enVids.length + enMans.length, taVids.length + taMans.length);
+  const manualsHtml = renderManualsSectionHtml(lessonIdx, l, levelKey, mans);
   $("#dt").textContent = `${label(l)} · Chapter ${l.no}: ${l.title} — ${lvName} · ${langInfo.label} — ${current.title}`;
   $("#dm").innerHTML = renderVideoPlayer(current.url, current.title);
   const mountedVideo = $("#dm").querySelector("video");
@@ -1754,6 +1874,7 @@ function playChapterVideo(lessonIdx, videoIdx, levelKey = "low", langOverride = 
         </button>
       `).join("")}
     </div>
+    ${manualsHtml}
   `;
   attachVideoUiLifecycle($("#dm"), current.url);
   if (window.MEDHA_TRACKER) {
@@ -2291,6 +2412,18 @@ renderClasses(); renderResults(); renderRecent();
       const pub = arr.filter(isPublished).slice().sort(byOrder);
       return pub.length ? pub.map(v => ({ id: v.id || "", title: v.title, url: v.url, language: normalizeVideoLanguage(v.language) })) : null;
     };
+    const mapLevelManuals = (arr, lvKey) => {
+      if (!Array.isArray(arr)) return [];
+      return arr.filter(isPublished).slice().sort(byOrder).map(m => ({
+        id: m.id || "",
+        title: m.title,
+        description: m.description || "",
+        url: m.url,
+        language: normalizeVideoLanguage(m.language),
+        difficultyLevel: m.difficultyLevel || lvKey,
+        sizeBytes: Number(m.sizeBytes || 0)
+      }));
+    };
 
     LESSONS = data.chapters.filter(isPublished).slice().sort(byOrder).map(ch => ({
       id: ch.id,
@@ -2306,6 +2439,11 @@ renderClasses(); renderResults(); renderRecent();
         low: mapLevelVideos(ch.levels && ch.levels.low),
         medium: mapLevelVideos(ch.levels && ch.levels.medium),
         high: mapLevelVideos(ch.levels && ch.levels.high)
+      },
+      levelManuals: {
+        low: mapLevelManuals(ch.levelManuals && ch.levelManuals.low, "low"),
+        medium: mapLevelManuals(ch.levelManuals && ch.levelManuals.medium, "medium"),
+        high: mapLevelManuals(ch.levelManuals && ch.levelManuals.high, "high")
       }
     }));
 
@@ -2841,6 +2979,37 @@ renderClasses(); renderResults(); renderRecent();
     });
   }
 
+  function resolveManualId(lesson, levelKey, manualObj) {
+    const chId = resolveChapterId(lesson);
+    return (manualObj && manualObj.id) || `${chId}-${levelKey || "low"}-man-${sanitizeVideoSlug(manualObj && manualObj.title)}`;
+  }
+
+  function trackManualOpen(lesson, levelKey, manualObj) {
+    if (!lesson || !manualObj) return;
+    enqueueEvent("manual-open", {
+      manualId: resolveManualId(lesson, levelKey, manualObj),
+      chapterId: resolveChapterId(lesson),
+      cls: Number(lesson.cls),
+      termKey: lesson.term !== undefined && lesson.term !== null ? String(lesson.term) : "direct",
+      difficultyLevel: levelKey || "low",
+      language: normalizeLang(manualObj.language),
+      eventId: nextEventId("mo")
+    });
+  }
+
+  function trackManualDownload(lesson, levelKey, manualObj) {
+    if (!lesson || !manualObj) return;
+    enqueueEvent("manual-download", {
+      manualId: resolveManualId(lesson, levelKey, manualObj),
+      chapterId: resolveChapterId(lesson),
+      cls: Number(lesson.cls),
+      termKey: lesson.term !== undefined && lesson.term !== null ? String(lesson.term) : "direct",
+      difficultyLevel: levelKey || "low",
+      language: normalizeLang(manualObj.language),
+      eventId: nextEventId("md")
+    });
+  }
+
   function defaultVideoSender(_action, payload, useBeacon = false) {
     enqueueEvent("watch-time", payload);
     if (useBeacon) {
@@ -3108,6 +3277,8 @@ renderClasses(); renderResults(); renderRecent();
     trackTermOpen,
     trackChapterOpen,
     trackVideoClick,
+    trackManualOpen,
+    trackManualDownload,
     attachVideoWatch,
     stopActiveVideo,
     createVideoSession,

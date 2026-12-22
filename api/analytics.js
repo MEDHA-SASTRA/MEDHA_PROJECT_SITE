@@ -16,8 +16,8 @@ function loadBundledContentSafe() {
   return null;
 }
 
-const TRACK_ACTIONS = new Set(["batch", "visit", "class", "term", "chapter", "video-click", "watch-time"]);
-const REPORT_ACTIONS = new Set(["summary", "classes", "chapters", "videos"]);
+const TRACK_ACTIONS = new Set(["batch", "visit", "class", "term", "chapter", "video-click", "watch-time", "manual-open", "manual-download"]);
+const REPORT_ACTIONS = new Set(["summary", "classes", "chapters", "videos", "manuals"]);
 
 function getClientIp(req) {
   const fwd = String((req.headers && req.headers["x-forwarded-for"]) || "").split(",")[0].trim();
@@ -168,6 +168,9 @@ module.exports = async function handler(req, res) {
       }
       if (action === "videos") {
         return send(res, 200, { range: report.range, timezone: report.timezone, startDate: report.startDate, endDate: report.endDate, earliestDate: report.earliestDate, latestDate: report.latestDate, updatedAt: report.updatedAt, storage: report.storage, videos: report.videos, difficulty: report.difficulty, languages: report.languages });
+      }
+      if (action === "manuals") {
+        return send(res, 200, { range: report.range, timezone: report.timezone, startDate: report.startDate, endDate: report.endDate, earliestDate: report.earliestDate, latestDate: report.latestDate, updatedAt: report.updatedAt, storage: report.storage, manuals: report.manuals, difficulty: report.difficulty, languages: report.languages });
       }
       return send(res, 200, report);
     } catch (err) {

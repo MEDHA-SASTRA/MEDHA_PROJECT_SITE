@@ -13,8 +13,8 @@
     classes: { title: "Class Management", sub: "Manage Classes 6–12 and standardized chapter blueprints" },
     terms: { title: "Term Management", sub: "Create, edit, reorder terms and assign chapters" },
     chapters: { title: "Chapter Management", sub: "Create, rename, reorder and organize chapters" },
-    videos: { title: "Video Management", sub: "Upload, preview, replace & reorder Low / Medium / High videos" },
-    manuals: { title: "Manual Management", sub: "Upload, assign & preview PDF manuals" },
+    videos: { title: "Videos & GeoGebra Manuals", sub: "Upload, preview, replace & reorder Easy / Medium / High videos and GeoGebra Manuals" },
+    manuals: { title: "GeoGebra Manual Management", sub: "Upload, assign & preview standalone GeoGebra Manuals" },
     publish: { title: "Publish Management", sub: "Review draft changes & publish to student website / GitHub" },
     analytics: { title: "Website Analytics", sub: "Self-hosted visitor counters, class/chapter opens & active video watch time" }
   };
@@ -63,6 +63,7 @@
       videoLevel: "low",
       videoLanguage: "all",
       videoStorage: "all",
+      chManualLanguage: "all",
       manualFilterClass: "all"
     },
     analytics: {
@@ -73,8 +74,10 @@
       languageFilter: "all",
       chapterSearch: "",
       videoSearch: "",
+      manualSearch: "",
       chapterSort: { key: "opens", dir: "desc" },
       videoSort: { key: "totalWatchSeconds", dir: "desc" },
+      manualSort: { key: "opens", dir: "desc" },
       loading: false,
       reqSeq: 0,
       error: "",
@@ -742,8 +745,8 @@
       { lbl: "Total Classes", val: st.totalClasses, sub: "Manage Classes 6–12" },
       { lbl: "Total Terms", val: st.totalTerms, sub: "Per-class term divisions" },
       { lbl: "Total Chapters", val: st.totalChapters, sub: "Classes 8 & 9 standardized" },
-      { lbl: "Total Videos", val: st.totalVideos, sub: "Low / Medium / High levels" },
-      { lbl: "Total Manuals", val: st.totalManuals, sub: "PDF manuals uploaded" }
+      { lbl: "Total Videos", val: st.totalVideos, sub: "Easy / Medium / High levels" },
+      { lbl: "Total GeoGebra Manuals", val: st.totalManuals, sub: "Chapter & library GeoGebra Manuals" }
     ].map(c => `
       <div class="stat-card">
         <span class="stat-lbl">${esc(c.lbl)}</span>
@@ -766,12 +769,12 @@
         <tbody>
           ${list.map(item => `
             <tr>
-              <td><span class="tag tag-info">${item.kind === "video" ? "Video" : "PDF Manual"}</span></td>
+              <td><span class="tag tag-info">${item.kind === "video" ? "Video" : "GeoGebra Manual"}</span></td>
               <td><strong>${esc(item.title)}</strong></td>
               <td class="muted-text">${esc(item.meta)}</td>
               <td>${statusTag(item.status)}</td>
               <td class="muted-text">${esc(formatDate(item.uploadedAt))}</td>
-              <td><button type="button" class="btn btn-ghost btn-xs" data-preview-kind="${item.kind}" data-preview-status="${esc(item.status || "published")}" data-preview-url="${esc(item.url)}" data-preview-title="${esc(item.title)}">Preview</button></td>
+              <td><button type="button" class="btn btn-ghost btn-xs" data-preview-kind="${esc(item.kind)}" data-preview-id="${esc(item.id)}" data-preview-status="${esc(item.status || "published")}" data-preview-url="${esc(item.url)}" data-preview-title="${esc(item.title)}">Preview</button></td>
             </tr>
           `).join("")}
         </tbody>
@@ -823,12 +826,14 @@
 
     $("#classesTable").innerHTML = `
       <table>
-        <thead><tr><th>Class</th><th>Name</th><th>Terms</th><th>Chapters</th><th>Manuals</th><th>Status</th><th>Actions</th></tr></thead>
+        <thead><tr><th>Class</th><th>Name</th><th>Terms</th><th>Chapters</th><th>GeoGebra Manuals</th><th>Status</th><th>Actions</th></tr></thead>
         <tbody>
           ${classes.map(c => {
             const termCount = data.terms.filter(t => Number(t.cls) === Number(c.cls)).length;
-            const chCount = data.chapters.filter(ch => Number(ch.cls) === Number(c.cls)).length;
-            const manCount = data.manuals.filter(m => Number(m.cls) === Number(c.cls)).length;
+            const chList = data.chapters.filter(ch => Number(ch.cls) === Number(c.cls));
+            const chCount = chList.length;
+            const chManCount = chList.reduce((acc, ch) => acc + ["low", "medium", "high"].reduce((s, lv) => s + ((ch.levelManuals && ch.levelManuals[lv]) || []).length, 0), 0);
+            const manCount = chManCount + data.manuals.filter(m => Number(m.cls) === Number(c.cls)).length;
             return `
               <tr>
                 <td><strong>${esc(c.cls)}</strong></td>
@@ -1493,7 +1498,7 @@
       box.hidden = true;
       return;
     }
-    const lvLbl = found.lv === "low" ? "Low Level" : found.lv === "medium" ? "Medium Level" : "High Level";
+    const lvLbl = found.lv === "low" ? "Easy Level" : found.lv === "medium" ? "Medium Level" : "High Level";
     const langLbl = found.v.language === "ta" ? "தமிழ் (Tamil)" : "English";
     const termLbl = found.ch.termKey && found.ch.termKey !== "full" && ![8, 9].includes(Number(found.ch.cls))
       ? `Term ${found.ch.termKey}`
@@ -1539,7 +1544,7 @@
     });
 
     const lv = appState.filters.videoLevel;
-    const lvLabel = lv === "low" ? "Low Level" : lv === "medium" ? "Medium Level" : "High Level";
+    const lvLabel = lv === "low" ? "Easy Level" : lv === "medium" ? "Medium Level" : "High Level";
     const lvFolder = lv === "low" ? "Low" : lv === "medium" ? "Medium" : "High";
     $("#videoListHeading").textContent = selectedCh ? `${lvLabel} Videos · Ch ${selectedCh.no}: ${selectedCh.title}` : "Select a chapter";
 
@@ -1624,6 +1629,7 @@
     }
 
     syncReplaceContextBanner($("#replaceVideoId") ? $("#replaceVideoId").value : "");
+    renderChapterManualsSection(selectedCh, lv, lvLabel);
     renderBatchReplacePanel();
   }
 
@@ -1631,15 +1637,18 @@
     appState.filters.videoClass = Number(e.target.value);
     appState.filters.videoTerm = "";
     appState.filters.videoChapterId = "";
+    resetChManualFormMode();
     renderVideosView();
   };
   $("#videoTermSelect").onchange = e => {
     appState.filters.videoTerm = e.target.value;
     appState.filters.videoChapterId = "";
+    resetChManualFormMode();
     renderVideosView();
   };
   $("#videoChapterSelect").onchange = e => {
     appState.filters.videoChapterId = e.target.value;
+    resetChManualFormMode();
     renderVideosView();
   };
   $("#videoLevelTabs").addEventListener("click", e => {
@@ -1647,6 +1656,7 @@
     if (!tab) return;
     appState.filters.videoLevel = tab.dataset.level;
     resetVideoReplaceMode();
+    resetChManualFormMode();
     renderVideosView();
   });
   const vidLangTabs = $("#videoLangFilterTabs");
@@ -1941,6 +1951,7 @@
         level: meta.level || "low",
         language: meta.language || "en",
         title: meta.title || "",
+        description: meta.description || "",
         fileName: file.name,
         totalSize: file.size,
         chunkSize: defaultChunkSize,
@@ -2405,7 +2416,7 @@
           <div class="field">
             <label for="evLevel">Difficulty Level</label>
             <select id="evLevel" class="select-input">
-              <option value="low" ${lv === "low" ? "selected" : ""}>Low Level</option>
+              <option value="low" ${lv === "low" ? "selected" : ""}>Easy Level</option>
               <option value="medium" ${lv === "medium" ? "selected" : ""}>Medium Level</option>
               <option value="high" ${lv === "high" ? "selected" : ""}>High Level</option>
             </select>
@@ -2480,7 +2491,478 @@
     }
   });
 
-  /* ---- 6. Manual Management ---- */
+  /* ---- 5b. Integrated Chapter GeoGebra Manuals ---- */
+  let activeChManualUploadController = null;
+  let chManualUploadInFlight = false;
+
+  function levelLabelDisplay(lv) {
+    return lv === "medium" ? "Medium Level" : (lv === "high" ? "High Level" : "Easy Level");
+  }
+
+  function resetChManualFormMode() {
+    if ($("#replaceChManualId")) $("#replaceChManualId").value = "";
+    if ($("#chManualFormHeading")) $("#chManualFormHeading").textContent = "Add GeoGebra Manual";
+    if ($("#chManualSubmitBtn")) $("#chManualSubmitBtn").textContent = "Upload GeoGebra Manual & Save Draft";
+    if ($("#chManualCancelReplaceBtn")) $("#chManualCancelReplaceBtn").hidden = true;
+    if ($("#chManualReplaceContext")) {
+      $("#chManualReplaceContext").hidden = true;
+      $("#chManualReplaceContext").innerHTML = "";
+    }
+    if ($("#chManualTitleInput")) $("#chManualTitleInput").value = "";
+    if ($("#chManualDescInput")) $("#chManualDescInput").value = "";
+    if ($("#chManualFileInput")) {
+      $("#chManualFileInput").value = "";
+      $("#chManualFileInput").multiple = true;
+    }
+    if ($("#chManualSizeHint")) $("#chManualSizeHint").textContent = "";
+    if ($("#chManualProgressWrap")) $("#chManualProgressWrap").hidden = true;
+    if ($("#chManualCancelUploadBtn")) $("#chManualCancelUploadBtn").hidden = true;
+    if ($("#chManualRetryUploadBtn")) $("#chManualRetryUploadBtn").hidden = true;
+  }
+
+  function syncChManualFolderHint(selectedCh, lv) {
+    const hint = $("#chManualFolderHint");
+    if (!hint) return;
+    if (!selectedCh) { hint.textContent = ""; return; }
+    const hasTerm = selectedCh.termKey && selectedCh.termKey !== "full" && ![8, 9].includes(Number(selectedCh.cls));
+    const termSeg = hasTerm ? `Term_${selectedCh.termKey}/` : "";
+    const lvFolder = lv === "medium" ? "Medium" : (lv === "high" ? "High" : "Easy");
+    const langSel = ($("#chManualLangInput") && $("#chManualLangInput").value === "ta") ? "ta" : "en";
+    hint.textContent = `manuals/Class_${selectedCh.cls}/${termSeg}Chapter_${selectedCh.no}/${lvFolder}/${langSel}/`;
+  }
+
+  function renderChapterManualsSection(selectedCh, lv, lvLabel) {
+    syncChManualFolderHint(selectedCh, lv);
+    const listHeading = $("#chManualListHeading");
+    if (listHeading) {
+      listHeading.textContent = selectedCh ? `${lvLabel} GeoGebra Manuals · Ch ${selectedCh.no}: ${selectedCh.title}` : "Select a chapter";
+    }
+    const listBox = $("#chManualItemsList");
+    if (!listBox) return;
+
+    const allLevelManuals = selectedCh ? ((selectedCh.levelManuals && selectedCh.levelManuals[lv]) || []).slice().sort(byOrder) : [];
+    const enCount = allLevelManuals.filter(m => (m.language || "en") !== "ta").length;
+    const taCount = allLevelManuals.filter(m => m.language === "ta").length;
+    const langFilter = appState.filters.chManualLanguage || "all";
+
+    const tabWrap = $("#chManualLangFilterTabs");
+    if (tabWrap) {
+      tabWrap.querySelectorAll(".lang-filter-tab").forEach(btn => {
+        const key = btn.dataset.chmanLang;
+        btn.classList.toggle("active", key === langFilter);
+        if (key === "all") btn.textContent = `All (${allLevelManuals.length})`;
+        else if (key === "en") btn.textContent = `English (${enCount})`;
+        else if (key === "ta") btn.textContent = `தமிழ் (${taCount})`;
+      });
+    }
+
+    const manuals = langFilter === "all"
+      ? allLevelManuals
+      : allLevelManuals.filter(m => ((m.language === "ta") ? "ta" : "en") === langFilter);
+
+    if (!manuals.length) {
+      const langNote = langFilter === "en" ? "English " : langFilter === "ta" ? "Tamil (தமிழ்) " : "";
+      listBox.innerHTML = `<div class="empty-state">No ${langNote}${esc(lvLabel)} GeoGebra Manuals found for this chapter yet.</div>`;
+      return;
+    }
+
+    listBox.innerHTML = manuals.map((m, idx) => {
+      const isTa = m.language === "ta";
+      const langBadge = `<span class="tag ${isTa ? "tag-lang-ta" : "tag-lang-en"}">${isTa ? "தமிழ்" : "English"}</span>`;
+      const pendingNote = m.pendingReplacement && m.pendingReplacement.targetRelPath
+        ? ` <span class="muted-text">→ Staged GitHub: <code>${esc(m.pendingReplacement.targetRelPath)}</code> (${formatBytes(m.pendingReplacement.sizeBytes || 0)})</span>`
+        : "";
+      const pvUrl = (m.pendingReplacement && m.pendingReplacement.targetRelPath) ? m.pendingReplacement.targetRelPath : m.url;
+      const isStaged = Boolean(m.pendingReplacement || m.stagedMedia);
+      const descLine = m.description ? `<div class="muted-text" style="margin-top:2px;font-size:.82rem">${esc(m.description)}</div>` : "";
+      return `
+        <div class="item-card">
+          <div class="item-card-main">
+            <strong>📄 ${idx + 1}. ${esc(m.title)} ${langBadge} ${statusTag(m.status)}</strong>
+            ${descLine}
+            <div class="item-card-meta">${esc(m.url)}${m.sizeBytes ? ` (${formatBytes(m.sizeBytes)})` : ""}${pendingNote}</div>
+          </div>
+          <div class="row-actions">
+            <button type="button" class="btn btn-ghost btn-xs" data-preview-kind="chapter-manual" data-preview-id="${esc(m.id)}" data-preview-status="${esc(m.status || "published")}" data-preview-staged="${isStaged ? "1" : ""}" data-preview-url="${esc(pvUrl)}" data-preview-title="${esc(m.title)}">View Manual</button>
+            <button type="button" class="btn btn-ghost btn-xs" data-edit-chmanual="${esc(m.id)}">Edit Manual</button>
+            <button type="button" class="btn btn-ghost btn-xs" data-replace-chmanual="${esc(m.id)}">Replace Manual</button>
+            <button type="button" class="btn btn-ghost btn-xs" data-move-chmanual="${esc(m.id)}" data-dir="-1" ${idx === 0 ? "disabled" : ""}>↑</button>
+            <button type="button" class="btn btn-ghost btn-xs" data-move-chmanual="${esc(m.id)}" data-dir="1" ${idx === manuals.length - 1 ? "disabled" : ""}>↓</button>
+            <button type="button" class="btn btn-danger btn-xs" data-del-chmanual="${esc(m.id)}">Delete Manual</button>
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  function openAssignExistingManualModal({ sourceManualId = "", chapterId = "", level = "" } = {}) {
+    const data = appState.content || { classes: [], chapters: [], manuals: [] };
+    const standalone = (data.manuals || []).slice();
+    if (!standalone.length) {
+      toast("No existing standalone GeoGebra Manuals found to assign.", "info");
+      return;
+    }
+    const chapters = (data.chapters || []).slice().sort((a, b) => (Number(a.cls) - Number(b.cls)) || byOrder(a, b));
+    const defaultChId = chapterId || appState.filters.videoChapterId || (chapters[0] && chapters[0].id) || "";
+    const defaultLv = level || appState.filters.videoLevel || "low";
+    const defaultSrcId = sourceManualId || (standalone[0] && standalone[0].id) || "";
+    const selectedSrc = standalone.find(m => m.id === defaultSrcId) || standalone[0];
+
+    openModal("Assign Existing GeoGebra Manual", `
+      <form id="assignManualForm" class="stack-form">
+        <div class="field">
+          <label for="amSource">Existing GeoGebra Manual (PDF preserved — no re-upload)</label>
+          <select id="amSource" class="select-input" required>
+            ${standalone.map(m => `<option value="${esc(m.id)}" ${m.id === defaultSrcId ? "selected" : ""}>Class ${esc(m.cls)} — ${esc(m.title)} (${esc(m.url)})</option>`).join("")}
+          </select>
+        </div>
+        <div class="field">
+          <label for="amChapter">Target Chapter</label>
+          <select id="amChapter" class="select-input" required>
+            ${chapters.map(ch => {
+              const tLbl = ch.termKey && ch.termKey !== "full" && ![8, 9].includes(Number(ch.cls)) ? ` · Term ${ch.termKey}` : (ch.termKey === "full" ? " · Full Syllabus" : "");
+              return `<option value="${esc(ch.id)}" ${ch.id === defaultChId ? "selected" : ""}>Class ${esc(ch.cls)}${esc(tLbl)} — Ch ${esc(ch.no)}: ${esc(ch.title)}</option>`;
+            }).join("")}
+          </select>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="amLevel">Difficulty Level</label>
+            <select id="amLevel" class="select-input">
+              <option value="low" ${defaultLv === "low" ? "selected" : ""}>Easy Level</option>
+              <option value="medium" ${defaultLv === "medium" ? "selected" : ""}>Medium Level</option>
+              <option value="high" ${defaultLv === "high" ? "selected" : ""}>High Level</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="amLang">Language</label>
+            <select id="amLang" class="select-input">
+              <option value="en" selected>English</option>
+              <option value="ta">தமிழ் (Tamil)</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="amTitle">Display Title in Chapter</label>
+          <input id="amTitle" type="text" required value="${esc(selectedSrc ? selectedSrc.title : "")}">
+        </div>
+        <div class="field">
+          <label for="amDesc">Description (optional)</label>
+          <textarea id="amDesc" rows="2" placeholder="Optional student notes..."></textarea>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">Assign GeoGebra Manual (Draft)</button>
+        </div>
+      </form>
+    `);
+
+    $("#amSource").onchange = e => {
+      const m = standalone.find(x => x.id === e.target.value);
+      if (m) $("#amTitle").value = m.title;
+    };
+
+    $("#assignManualForm").onsubmit = async ev => {
+      ev.preventDefault();
+      try {
+        await api("/api/chapter-manuals/assign", {
+          method: "POST",
+          body: {
+            sourceManualId: $("#amSource").value,
+            chapterId: $("#amChapter").value,
+            level: $("#amLevel").value,
+            language: $("#amLang").value,
+            title: $("#amTitle").value.trim(),
+            description: $("#amDesc").value.trim()
+          }
+        });
+        closeModal();
+        await refreshAll();
+        toast("GeoGebra Manual assigned to chapter difficulty level (saved as draft).", "ok");
+      } catch (err) { toast(err.message, "err"); }
+    };
+  }
+
+  if ($("#chManualLangInput")) {
+    $("#chManualLangInput").onchange = () => {
+      const ch = appState.content && appState.content.chapters.find(x => x.id === appState.filters.videoChapterId);
+      syncChManualFolderHint(ch, appState.filters.videoLevel);
+    };
+  }
+  if ($("#chManualLangFilterTabs")) {
+    $("#chManualLangFilterTabs").addEventListener("click", e => {
+      const btn = e.target.closest("[data-chman-lang]");
+      if (!btn) return;
+      appState.filters.chManualLanguage = btn.dataset.chmanLang || "all";
+      renderVideosView();
+    });
+  }
+  if ($("#chManualAssignExistingBtn")) {
+    $("#chManualAssignExistingBtn").onclick = () => openAssignExistingManualModal({
+      chapterId: appState.filters.videoChapterId,
+      level: appState.filters.videoLevel
+    });
+  }
+  if ($("#chManualCancelReplaceBtn")) {
+    $("#chManualCancelReplaceBtn").onclick = resetChManualFormMode;
+  }
+  if ($("#chManualCancelUploadBtn")) {
+    $("#chManualCancelUploadBtn").onclick = () => {
+      if (activeChManualUploadController) activeChManualUploadController.cancel();
+    };
+  }
+  if ($("#chManualRetryUploadBtn")) {
+    $("#chManualRetryUploadBtn").onclick = () => {
+      if (!chManualUploadInFlight && $("#chManualUploadForm")) {
+        $("#chManualUploadForm").requestSubmit ? $("#chManualUploadForm").requestSubmit() : $("#chManualUploadForm").onsubmit({ preventDefault() {} });
+      }
+    };
+  }
+  if ($("#chManualFileInput")) {
+    $("#chManualFileInput").onchange = e => {
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+      const invalid = files.find(f => !/\.pdf$/i.test(f.name));
+      if (invalid) {
+        toast(`Only .pdf documents are supported for GeoGebra Manuals (${invalid.name}).`, "err");
+        e.target.value = "";
+        return;
+      }
+      const hardLimit = Number((appState.capabilities && appState.capabilities.githubHardLimitBytes) || GITHUB_SAFE_LIMIT);
+      const tooBig = files.find(f => f.size > hardLimit);
+      if (tooBig) {
+        toast(`${tooBig.name} (${formatBytes(tooBig.size)}) exceeds GitHub's 95 MB file limit.`, "err");
+        e.target.value = "";
+        return;
+      }
+      const totalSz = files.reduce((s, f) => s + f.size, 0);
+      if ($("#chManualSizeHint")) {
+        $("#chManualSizeHint").textContent = files.length > 1
+          ? `${files.length} PDF files selected (${formatBytes(totalSz)} total).`
+          : `Selected: ${files[0].name} (${formatBytes(totalSz)})`;
+      }
+      if (files.length === 1 && $("#chManualTitleInput") && !$("#chManualTitleInput").value.trim()) {
+        $("#chManualTitleInput").value = files[0].name.replace(/\.pdf$/i, "").replace(/[_-]+/g, " ");
+      }
+    };
+  }
+
+  async function executeChManualUploadSubmit() {
+    if (chManualUploadInFlight) return;
+    const chapterId = $("#videoChapterSelect") && $("#videoChapterSelect").value;
+    const level = appState.filters.videoLevel || "low";
+    const language = ($("#chManualLangInput") && $("#chManualLangInput").value) === "ta" ? "ta" : "en";
+    const titleInput = ($("#chManualTitleInput") && $("#chManualTitleInput").value.trim()) || "";
+    const description = ($("#chManualDescInput") && $("#chManualDescInput").value.trim()) || "";
+    const replaceId = ($("#replaceChManualId") && $("#replaceChManualId").value) || "";
+    const files = Array.from(($("#chManualFileInput") && $("#chManualFileInput").files) || []);
+
+    if (!chapterId) return toast("Select a chapter first.", "err");
+    if (!replaceId && !files.length) return toast("Select at least one GeoGebra Manual PDF file to upload.", "err");
+    if (replaceId && files.length > 1) return toast("Select a single PDF file when replacing an existing GeoGebra Manual.", "err");
+
+    const submitBtn = $("#chManualSubmitBtn");
+    const cancelBtn = $("#chManualCancelUploadBtn");
+    const retryBtn = $("#chManualRetryUploadBtn");
+    chManualUploadInFlight = true;
+    submitBtn.disabled = true;
+    retryBtn.hidden = true;
+
+    try {
+      if (replaceId && !files.length) {
+        if (!titleInput) throw new Error("GeoGebra Manual title cannot be empty.");
+        await api(`/api/chapter-manuals/${encodeURIComponent(replaceId)}`, {
+          method: "PUT",
+          body: { title: titleInput, description, language, level }
+        });
+        toast("GeoGebra Manual updated.", "ok");
+      } else {
+        const ch = appState.content.chapters.find(x => x.id === chapterId);
+        const controller = createUploadController();
+        activeChManualUploadController = controller;
+        $("#chManualProgressWrap").hidden = false;
+        cancelBtn.hidden = false;
+
+        for (let i = 0; i < files.length; i++) {
+          const f = files[i];
+          const itemTitle = (files.length === 1 && titleInput)
+            ? titleInput
+            : f.name.replace(/\.pdf$/i, "").replace(/[_-]+/g, " ");
+
+          const onProgress = (pct, meta) => {
+            $("#chManualProgressBar").style.width = `${pct}%`;
+            $("#chManualProgressText").textContent = `${pct}%`;
+            const filePrefix = files.length > 1 ? `[File ${i + 1}/${files.length}] ` : "";
+            $("#chManualUploadStatusText").textContent = filePrefix + ((meta && meta.status) || "Uploading GeoGebra Manual…");
+            if (meta) $("#chManualUploadBytesText").textContent = `${formatBytes(meta.loadedBytes)} / ${formatBytes(meta.totalBytes || f.size)}`;
+          };
+
+          onProgress(0, { loadedBytes: 0, totalBytes: f.size, status: `Starting upload (${f.name})…` });
+          await uploadChunkedToGithub("chapter-manual", f, {
+            cls: ch ? ch.cls : Number($("#videoClassSelect").value),
+            termKey: ch ? ch.termKey : ($("#videoTermSelect").value || null),
+            chapterId,
+            level,
+            language,
+            title: itemTitle,
+            description,
+            replaceManualId: replaceId
+          }, { controller, onProgress });
+        }
+
+        $("#chManualProgressWrap").hidden = true;
+        cancelBtn.hidden = true;
+        toast(replaceId ? "GeoGebra Manual replaced cleanly (staged for Publish)." : `${files.length} GeoGebra Manual${files.length === 1 ? "" : "s"} saved as draft.`, "ok");
+      }
+      resetChManualFormMode();
+      await refreshAll();
+    } catch (err) {
+      cancelBtn.hidden = true;
+      const friendly = classifyMediaError(err, err.message, "manual");
+      if (err.code === "session_expired" || err.status === 401) {
+        appState.pendingResumeAction = () => executeChManualUploadSubmit();
+        $("#chManualUploadStatusText").textContent = "Paused: session expired.";
+        retryBtn.hidden = false;
+      } else if (err.code === "upload_cancelled") {
+        $("#chManualProgressWrap").hidden = true;
+        toast(friendly, "info");
+      } else {
+        $("#chManualUploadStatusText").textContent = friendly;
+        retryBtn.hidden = false;
+        toast(friendly, "err");
+      }
+    } finally {
+      activeChManualUploadController = null;
+      chManualUploadInFlight = false;
+      submitBtn.disabled = false;
+    }
+  }
+
+  if ($("#chManualUploadForm")) {
+    $("#chManualUploadForm").onsubmit = async e => {
+      e.preventDefault();
+      await executeChManualUploadSubmit();
+    };
+  }
+
+  if ($("#chManualItemsList")) {
+    $("#chManualItemsList").addEventListener("click", async e => {
+      const ch = appState.content.chapters.find(x => x.id === appState.filters.videoChapterId);
+      const lv = appState.filters.videoLevel;
+      const list = ch ? ((ch.levelManuals && ch.levelManuals[lv]) || []).slice().sort(byOrder) : [];
+
+      const editBtn = e.target.closest("[data-edit-chmanual]");
+      if (editBtn) {
+        const man = list.find(m => m.id === editBtn.dataset.editChmanual);
+        if (!man) return;
+        const mLang = man.language === "ta" ? "ta" : "en";
+        openModal("Edit GeoGebra Manual", `
+          <form id="editChManualForm" class="stack-form">
+            <div class="field">
+              <label for="ecmTitle">GeoGebra Manual Title</label>
+              <input id="ecmTitle" type="text" value="${esc(man.title)}" required>
+            </div>
+            <div class="field">
+              <label for="ecmDesc">Description (optional)</label>
+              <textarea id="ecmDesc" rows="2">${esc(man.description || "")}</textarea>
+            </div>
+            <div class="field">
+              <label for="ecmLang">Language</label>
+              <select id="ecmLang" class="select-input">
+                <option value="en" ${mLang === "en" ? "selected" : ""}>English</option>
+                <option value="ta" ${mLang === "ta" ? "selected" : ""}>தமிழ் (Tamil)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="ecmLevel">Difficulty Level</label>
+              <select id="ecmLevel" class="select-input">
+                <option value="low" ${lv === "low" ? "selected" : ""}>Easy Level</option>
+                <option value="medium" ${lv === "medium" ? "selected" : ""}>Medium Level</option>
+                <option value="high" ${lv === "high" ? "selected" : ""}>High Level</option>
+              </select>
+            </div>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary">Save Manual</button>
+            </div>
+          </form>
+        `);
+        $("#editChManualForm").onsubmit = async ev => {
+          ev.preventDefault();
+          try {
+            await api(`/api/chapter-manuals/${encodeURIComponent(man.id)}`, {
+              method: "PUT",
+              body: {
+                title: $("#ecmTitle").value.trim(),
+                description: $("#ecmDesc").value.trim(),
+                language: $("#ecmLang").value,
+                level: $("#ecmLevel").value
+              }
+            });
+            closeModal();
+            await refreshAll();
+            toast("GeoGebra Manual updated.", "ok");
+          } catch (err) { toast(err.message, "err"); }
+        };
+        return;
+      }
+
+      const repBtn = e.target.closest("[data-replace-chmanual]");
+      if (repBtn) {
+        const man = list.find(m => m.id === repBtn.dataset.replaceChmanual);
+        if (!man) return;
+        $("#replaceChManualId").value = man.id;
+        $("#chManualTitleInput").value = man.title;
+        $("#chManualDescInput").value = man.description || "";
+        if ($("#chManualLangInput")) $("#chManualLangInput").value = man.language === "ta" ? "ta" : "en";
+        if ($("#chManualFileInput")) $("#chManualFileInput").multiple = false;
+        $("#chManualFormHeading").textContent = `Replace Manual: ${man.title}`;
+        $("#chManualSubmitBtn").textContent = "Save Manual Replacement (Draft)";
+        $("#chManualCancelReplaceBtn").hidden = false;
+        if ($("#chManualReplaceContext")) {
+          $("#chManualReplaceContext").hidden = false;
+          $("#chManualReplaceContext").innerHTML = `<strong>Replacing GeoGebra Manual File (Preserving Metadata &amp; Analytics ID):</strong> ${esc(man.title)} · <code>${esc(man.id)}</code>`;
+        }
+        $("#chManualUploadForm").scrollIntoView({ behavior: "smooth", block: "nearest" });
+        return;
+      }
+
+      const moveBtn = e.target.closest("[data-move-chmanual]");
+      if (moveBtn && ch) {
+        const langFilter = appState.filters.chManualLanguage || "all";
+        const visibleList = langFilter === "all"
+          ? list
+          : list.filter(m => ((m.language === "ta") ? "ta" : "en") === langFilter);
+        const mIdx = visibleList.findIndex(m => m.id === moveBtn.dataset.moveChmanual);
+        const mNext = mIdx + Number(moveBtn.dataset.dir);
+        if (mIdx < 0 || mNext < 0 || mNext >= visibleList.length) return;
+        const fullA = list.findIndex(m => m.id === visibleList[mIdx].id);
+        const fullB = list.findIndex(m => m.id === visibleList[mNext].id);
+        if (fullA < 0 || fullB < 0) return;
+        [list[fullA], list[fullB]] = [list[fullB], list[fullA]];
+        await api("/api/chapter-manuals/reorder", {
+          method: "POST",
+          body: { chapterId: ch.id, level: lv, orderedIds: list.map(m => m.id) }
+        });
+        await refreshAll();
+        toast("GeoGebra Manuals reordered.", "ok");
+        return;
+      }
+
+      const delBtn = e.target.closest("[data-del-chmanual]");
+      if (delBtn) {
+        const man = list.find(m => m.id === delBtn.dataset.delChmanual);
+        if (!man) return;
+        const ok = await confirmAction(`Delete GeoGebra Manual "${man.title}"?`, `Remove this GeoGebra Manual from this chapter?`);
+        if (!ok) return;
+        try {
+          await api(`/api/chapter-manuals/${encodeURIComponent(man.id)}`, { method: "DELETE" });
+          await refreshAll();
+          toast("GeoGebra Manual deleted.", "ok");
+        } catch (err) { toast(err.message, "err"); }
+      }
+    });
+  }
+
+  /* ---- 6. Standalone GeoGebra Manual Library Management ---- */
   function syncManualFormSelectors(clsOverride, termOverride, chapterOverride) {
     const cls = clsOverride !== undefined ? Number(clsOverride) : Number($("#manualClassInput").value || appState.content.classes[0]?.cls || 6);
     populateClassOptions($("#manualClassInput"), cls);
@@ -2510,7 +2992,7 @@
     }
 
     if (!manuals.length) {
-      $("#manualsList").innerHTML = `<div class="empty-state">No PDF manuals found for this filter.</div>`;
+      $("#manualsList").innerHTML = `<div class="empty-state">No GeoGebra Manuals found for this filter.</div>`;
       return;
     }
 
@@ -2519,7 +3001,7 @@
       const ch = m.chapterId ? chMap.get(m.chapterId) : null;
       const scope = ch
         ? `Class ${m.cls} · Ch ${ch.no}: ${ch.title}`
-        : `Class ${m.cls}${m.termKey ? ` · ${m.termKey === "full" ? "Full Syllabus" : "Term " + m.termKey}` : " (All Chapters)"}`;
+        : `Class ${m.cls}${m.termKey ? ` · ${m.termKey === "full" ? "Full Syllabus" : "Term " + m.termKey}` : " (Standalone Library)"}`;
       return `
         <div class="item-card">
           <div class="item-card-main">
@@ -2527,9 +3009,10 @@
             <div class="item-card-meta">${esc(scope)} · <code>${esc(m.url)}</code></div>
           </div>
           <div class="row-actions">
-            <button type="button" class="btn btn-ghost btn-xs" data-preview-kind="manual" data-preview-id="${esc(m.id)}" data-preview-status="${esc(m.status || "published")}" data-preview-staged="${m.pendingReplacement || m.stagedMedia ? "1" : ""}" data-preview-url="${esc((m.pendingReplacement && m.pendingReplacement.targetRelPath) || m.url)}" data-preview-title="${esc(m.title)}">Preview PDF</button>
-            <button type="button" class="btn btn-ghost btn-xs" data-replace-manual="${esc(m.id)}">Replace</button>
-            <button type="button" class="btn btn-danger btn-xs" data-del-manual="${esc(m.id)}">Delete</button>
+            <button type="button" class="btn btn-primary btn-xs" data-assign-manual="${esc(m.id)}">Assign to Chapter</button>
+            <button type="button" class="btn btn-ghost btn-xs" data-preview-kind="manual" data-preview-id="${esc(m.id)}" data-preview-status="${esc(m.status || "published")}" data-preview-staged="${m.pendingReplacement || m.stagedMedia ? "1" : ""}" data-preview-url="${esc((m.pendingReplacement && m.pendingReplacement.targetRelPath) || m.url)}" data-preview-title="${esc(m.title)}">View Manual</button>
+            <button type="button" class="btn btn-ghost btn-xs" data-replace-manual="${esc(m.id)}">Replace Manual</button>
+            <button type="button" class="btn btn-danger btn-xs" data-del-manual="${esc(m.id)}">Delete Manual</button>
           </div>
         </div>
       `;
@@ -2568,8 +3051,8 @@
 
   function resetManualReplaceMode() {
     $("#replaceManualId").value = "";
-    $("#manualFormHeading").textContent = "Upload PDF Manual";
-    $("#manualSubmitBtn").textContent = "Upload PDF & Save Draft";
+    $("#manualFormHeading").textContent = "Upload GeoGebra Manual";
+    $("#manualSubmitBtn").textContent = "Upload GeoGebra Manual & Save Draft";
     $("#manualCancelReplaceBtn").hidden = true;
     $("#manualUploadForm").reset();
     $("#manualProgressWrap").hidden = true;
@@ -2698,6 +3181,12 @@
   };
 
   $("#manualsList").addEventListener("click", async e => {
+    const assignBtn = e.target.closest("[data-assign-manual]");
+    if (assignBtn) {
+      openAssignExistingManualModal({ sourceManualId: assignBtn.dataset.assignManual });
+      return;
+    }
+
     const repBtn = e.target.closest("[data-replace-manual]");
     if (repBtn) {
       const m = appState.content.manuals.find(x => x.id === repBtn.dataset.replaceManual);
@@ -3467,6 +3956,13 @@
       renderAnalyticsReportContent();
     };
 
+    if ($("#anaManualSearch")) {
+      $("#anaManualSearch").oninput = e => {
+        appState.analytics.manualSearch = e.target.value.trim().toLowerCase();
+        renderAnalyticsReportContent();
+      };
+    }
+
     let lastManualRefreshMs = 0;
     $("#analyticsRefreshBtn").onclick = () => {
       const nowMs = Date.now();
@@ -3591,6 +4087,7 @@
     renderAnalyticsClassesTable(report.classes || []);
     renderAnalyticsChaptersTable(report.chapters || []);
     renderAnalyticsVideosTable(report.videos || []);
+    renderAnalyticsManualsSection(report.manuals || [], report.difficulty || {}, report.languages || {}, report.summary || {});
   }
 
   function renderAnalyticsKpis(s, isFiltered = false) {
@@ -3700,7 +4197,7 @@
 
   function renderDifficultyComparison(diff) {
     const levels = [
-      { key: "low", label: "Low Level", cls: "bar-fill-green" },
+      { key: "low", label: "Easy Level", cls: "bar-fill-green" },
       { key: "medium", label: "Medium Level", cls: "bar-fill-gold" },
       { key: "high", label: "High Level", cls: "bar-fill" }
     ];
@@ -3708,17 +4205,18 @@
     $("#chartDifficulty").innerHTML = `
       <div class="diff-cards">
         ${levels.map(l => {
-          const d = diff[l.key] || { clicks: 0, playbackSessions: 0, totalWatchSeconds: 0, avgWatchSeconds: 0 };
+          const d = diff[l.key] || { clicks: 0, playbackSessions: 0, totalWatchSeconds: 0, avgWatchSeconds: 0, manualOpens: 0, manualDownloads: 0 };
           const pct = Math.round(((d.totalWatchSeconds || 0) / maxSec) * 100);
           return `
             <div class="diff-card">
               <strong>${l.label}</strong>
               <div class="bar-track" style="margin-bottom:8px"><div class="bar-fill ${l.cls}" style="width:${pct}%"></div></div>
               <div class="diff-stat">
-                Clicks: <strong>${fmtNum(d.clicks)}</strong><br>
+                Video Clicks: <strong>${fmtNum(d.clicks)}</strong><br>
                 Played: <strong>${fmtNum(d.playbackSessions)}</strong><br>
                 Watch Time: <strong>${fmtDuration(d.totalWatchSeconds)}</strong><br>
-                Avg Watch: <strong>${fmtDuration(d.avgWatchSeconds)}</strong>
+                Avg Watch: <strong>${fmtDuration(d.avgWatchSeconds)}</strong><br>
+                Manuals: <strong>${fmtNum(d.manualOpens || 0)}</strong> opens · <strong>${fmtNum(d.manualDownloads || 0)}</strong> downloads
               </div>
             </div>
           `;
@@ -3906,7 +4404,7 @@
               <td>Class ${esc(v.cls)}</td>
               <td>${esc(v.termLabel || "")}</td>
               <td>${esc(v.chapterNo || "")} ${esc(v.chapterTitle || "")}</td>
-              <td><span class="tag tag-pub">${esc(String(v.difficultyLevel || "low").toUpperCase())}</span></td>
+              <td><span class="tag tag-pub">${esc(levelLabelDisplay(v.difficultyLevel || "low"))}</span></td>
               <td><span class="tag ${langCls}">${esc(langDisplay)}</span></td>
               <td>${fmtNum(v.clicks)}</td>
               <td>${fmtNum(v.playbackSessions)}</td>
@@ -3925,6 +4423,89 @@
         if (ana.videoSort.key === k) ana.videoSort.dir = ana.videoSort.dir === "asc" ? "desc" : "asc";
         else ana.videoSort = { key: k, dir: ["title", "termLabel", "chapterTitle"].includes(k) ? "asc" : "desc" };
         renderAnalyticsVideosTable(videos);
+      };
+    });
+  }
+
+  function renderAnalyticsManualsSection(manuals, diff = {}, langs = {}, summary = {}) {
+    const breakEl = $("#analyticsManualBreakdown");
+    const tableEl = $("#analyticsManualsTable");
+    if (!breakEl || !tableEl) return;
+
+    const totalOpens = summary.totalManualOpens !== undefined ? summary.totalManualOpens : manuals.reduce((s, m) => s + Number(m.opens || 0), 0);
+    const totalDownloads = summary.totalManualDownloads !== undefined ? summary.totalManualDownloads : manuals.reduce((s, m) => s + Number(m.downloads || 0), 0);
+    const enD = (langs && langs.en) || {};
+    const taD = (langs && langs.ta) || {};
+    const easyD = (diff && diff.low) || {};
+    const medD = (diff && diff.medium) || {};
+    const highD = (diff && diff.high) || {};
+
+    breakEl.innerHTML = `
+      <div class="stat-card"><div class="stat-label">Total Manual Opens</div><div class="stat-val">${fmtNum(totalOpens)}</div><div class="stat-sub">View Manual clicks</div></div>
+      <div class="stat-card"><div class="stat-label">Total Manual Downloads</div><div class="stat-val">${fmtNum(totalDownloads)}</div><div class="stat-sub">Download Manual clicks</div></div>
+      <div class="stat-card"><div class="stat-label">By Difficulty</div><div class="diff-stat">Easy: <strong>${fmtNum(easyD.manualOpens || 0)}</strong> / ${fmtNum(easyD.manualDownloads || 0)} dl<br>Medium: <strong>${fmtNum(medD.manualOpens || 0)}</strong> / ${fmtNum(medD.manualDownloads || 0)} dl<br>High: <strong>${fmtNum(highD.manualOpens || 0)}</strong> / ${fmtNum(highD.manualDownloads || 0)} dl</div></div>
+      <div class="stat-card"><div class="stat-label">By Language</div><div class="diff-stat">English: <strong>${fmtNum(enD.manualOpens || 0)}</strong> opens · <strong>${fmtNum(enD.manualDownloads || 0)}</strong> downloads<br>தமிழ்: <strong>${fmtNum(taD.manualOpens || 0)}</strong> opens · <strong>${fmtNum(taD.manualDownloads || 0)}</strong> downloads</div></div>
+    `;
+
+    const ana = appState.analytics;
+    const q = ana.manualSearch || "";
+    const filtered = q
+      ? manuals.filter(m => {
+          const langSearch = m.language === "ta" ? "ta tamil தமிழ்" : "en english";
+          return `${m.title} ${m.manualId} ${m.chapterTitle || ""} ${levelLabelDisplay(m.difficultyLevel)} ${langSearch} Class ${m.cls}`.toLowerCase().includes(q);
+        })
+      : manuals;
+
+    if (!filtered.length) {
+      tableEl.innerHTML = `<div class="empty-state">No GeoGebra Manuals match current filters.</div>`;
+      return;
+    }
+
+    const sorted = sortItems(filtered, ana.manualSort || { key: "opens", dir: "desc" }, ["opens", "downloads", "cls"]);
+    const cols = [
+      { key: "title", label: "GeoGebra Manual Title" },
+      { key: "cls", label: "Class" },
+      { key: "termLabel", label: "Term" },
+      { key: "chapterTitle", label: "Chapter" },
+      { key: "difficultyLevel", label: "Difficulty Level" },
+      { key: "language", label: "Language" },
+      { key: "opens", label: "Opens" },
+      { key: "downloads", label: "Downloads" }
+    ];
+
+    tableEl.innerHTML = `
+      <table>
+        <thead>
+          <tr>${cols.map(col => `<th class="sort-th" data-man-sort="${col.key}">${col.label}${sortIndicator(ana.manualSort || { key: "opens", dir: "desc" }, col.key)}</th>`).join("")}</tr>
+        </thead>
+        <tbody>
+          ${sorted.map(m => {
+            const langNorm = m.language === "ta" ? "ta" : "en";
+            const langDisplay = langNorm === "ta" ? "தமிழ்" : "English";
+            const langCls = langNorm === "ta" ? "tag-lang-ta" : "tag-lang-en";
+            return `
+              <tr>
+                <td><strong>${esc(m.title || m.manualId)}</strong></td>
+                <td>Class ${esc(m.cls)}</td>
+                <td>${esc(m.termLabel || "")}</td>
+                <td>${m.chapterNo ? `${esc(m.chapterNo)} ${esc(m.chapterTitle || "")}` : "Standalone"}</td>
+                <td><span class="tag tag-pub">${esc(levelLabelDisplay(m.difficultyLevel || "low"))}</span></td>
+                <td><span class="tag ${langCls}">${esc(langDisplay)}</span></td>
+                <td>${fmtNum(m.opens)}</td>
+                <td>${fmtNum(m.downloads)}</td>
+              </tr>
+            `;
+          }).join("")}
+        </tbody>
+      </table>
+    `;
+
+    $$("#analyticsManualsTable [data-man-sort]").forEach(th => {
+      th.onclick = () => {
+        const k = th.dataset.manSort;
+        if (ana.manualSort.key === k) ana.manualSort.dir = ana.manualSort.dir === "asc" ? "desc" : "asc";
+        else ana.manualSort = { key: k, dir: ["title", "termLabel", "chapterTitle"].includes(k) ? "asc" : "desc" };
+        renderAnalyticsManualsSection(manuals, diff, langs, summary);
       };
     });
   }
@@ -3955,18 +4536,20 @@
     const resolved = useGithubPreview
       ? (kind === "video" && itemId
         ? `/api/github/preview?videoId=${encodeURIComponent(itemId)}`
-        : kind === "manual" && itemId
-          ? `/api/github/preview?manualId=${encodeURIComponent(itemId)}`
-          : `/api/github/preview?path=${encodeURIComponent(url)}`)
+        : kind === "chapter-manual" && itemId
+          ? `/api/github/preview?chapterManualId=${encodeURIComponent(itemId)}`
+          : kind === "manual" && itemId
+            ? `/api/github/preview?manualId=${encodeURIComponent(itemId)}`
+            : `/api/github/preview?path=${encodeURIComponent(url)}`)
       : isManagedBlob
         ? `/api/blob/preview?url=${encodeURIComponent(url)}`
         : (url.startsWith("http") ? url : base + "/" + url.replace(/^\/+/, ""));
 
-    if (kind === "manual") {
-      openModal(`PDF Preview: ${title}`, `
+    if (kind === "manual" || kind === "chapter-manual") {
+      openModal(`GeoGebra Manual Preview: ${title}`, `
         <iframe class="preview-iframe" src="${esc(resolved)}" title="${esc(title)}"></iframe>
         <div class="form-actions" style="margin-top:12px">
-          <a href="${esc(resolved)}" target="_blank" rel="noopener" class="btn btn-primary btn-sm">Open PDF in New Tab ↗</a>
+          <a href="${esc(resolved)}" target="_blank" rel="noopener" class="btn btn-primary btn-sm">Open Manual in New Tab ↗</a>
         </div>
       `);
       return;

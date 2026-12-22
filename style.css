@@ -939,6 +939,147 @@ dialog::backdrop {
     text-align: center
 }
 
+/* Integrated GeoGebra Manuals inside Video Modal */
+.manuals-section {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+}
+
+.manuals-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.manuals-section-head h4 {
+    margin: 0;
+    font-size: 0.96rem;
+    font-weight: 800;
+    color: var(--ink);
+}
+
+.manuals-count {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--muted);
+    background: var(--soft);
+    padding: 2px 9px;
+    border-radius: 999px;
+}
+
+.manuals-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.manual-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    border: 1.5px solid var(--line);
+    border-radius: 10px;
+    background: var(--soft);
+    transition: border-color .16s ease, background-color .16s ease;
+}
+
+.manual-row:hover {
+    border-color: var(--sky);
+}
+
+.manual-row-main {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.manual-row-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    background: rgba(43, 58, 158, 0.1);
+    color: var(--blue);
+    flex: 0 0 auto;
+}
+
+.manual-row-text {
+    min-width: 0;
+}
+
+.manual-row-title {
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.35;
+    word-break: break-word;
+}
+
+.manual-row-size {
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: var(--muted);
+    margin-left: 6px;
+}
+
+.manual-row-desc {
+    font-size: 0.8rem;
+    color: var(--muted);
+    margin-top: 2px;
+    line-height: 1.4;
+}
+
+.manual-row-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+}
+
+.manual-row-btn {
+    white-space: nowrap;
+}
+
+:root[data-theme="dark"] .manual-row {
+    background: #141936;
+    border-color: rgba(143, 160, 255, .24);
+}
+
+:root[data-theme="dark"] .manual-row:hover {
+    border-color: #8FA0FF;
+}
+
+:root[data-theme="dark"] .manual-row-icon {
+    background: rgba(143, 160, 255, 0.16);
+    color: #8FA0FF;
+}
+
+:root[data-theme="dark"] .manuals-count {
+    background: rgba(143, 160, 255, 0.14);
+    color: #A9AECB;
+}
+
+@media (max-width: 600px) {
+    .manual-row {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+    }
+    .manual-row-actions {
+        justify-content: flex-start;
+    }
+}
+
 .dbody {
     padding: 14px 16px 18px
 }
