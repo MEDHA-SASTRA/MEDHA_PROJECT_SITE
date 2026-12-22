@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-22T10:02:37.552Z",
-  "publishedAt": "2026-12-22T10:02:37.551Z",
+  "updatedAt": "2026-12-22T10:02:48.941Z",
+  "publishedAt": "2026-12-22T10:02:48.941Z",
   "hasUnpublishedChanges": false,
   "classes": [
     {
@@ -2032,6 +2032,20 @@
     ]
   },
   "publishLog": [
+    {
+      "id": "pub-mxyjcest-43df19",
+      "publishedAt": "2026-12-22T10:02:48.941Z",
+      "summary": "Class 6 Term 1 medium and high level",
+      "gitCommitted": true,
+      "gitPushed": true
+    },
+    {
+      "id": "pub-mxyjc933-2ebb22",
+      "publishedAt": "2026-12-22T10:02:41.535Z",
+      "summary": "Class 6 Term 1 medium and high level",
+      "gitCommitted": true,
+      "gitPushed": true
+    },
     {
       "id": "pub-mxyjc60f-367ef1",
       "publishedAt": "2026-12-22T10:02:37.551Z",
