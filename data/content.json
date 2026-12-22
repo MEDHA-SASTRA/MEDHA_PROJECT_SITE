@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-22T10:47:29.621Z",
-  "publishedAt": "2026-12-22T10:47:29.621Z",
+  "updatedAt": "2026-12-22T17:16:49.126Z",
+  "publishedAt": "2026-12-22T17:16:49.126Z",
   "hasUnpublishedChanges": false,
   "classes": [
     {
@@ -337,6 +337,19 @@
             "order": 2,
             "status": "published",
             "uploadedAt": "2026-12-21T12:12:39.334Z"
+          },
+          {
+            "id": "vid-mxyyk2ha-f587da",
+            "title": "Ratio",
+            "language": "ta",
+            "url": "src/Videos/Class_6/Term_1/Chapter_3/Low/ta/class6_t1_ratioandproportion_l1_tamil_fe2864.mp4",
+            "storage": "local",
+            "migratedFromBlob": false,
+            "sizeBytes": 5825774,
+            "sha256": "fe28640d5d57fae8a19c91bcf870c9f1fcc2525f59ee75baa6f2328defca6961",
+            "order": 3,
+            "status": "published",
+            "uploadedAt": "2026-12-22T17:08:40.462Z"
           }
         ],
         "medium": [
@@ -352,6 +365,19 @@
             "order": 2,
             "status": "published",
             "uploadedAt": "2026-12-21T12:13:42.527Z"
+          },
+          {
+            "id": "vid-mxyymyn0-f1af65",
+            "title": "Ratio and Proportion",
+            "language": "ta",
+            "url": "src/Videos/Class_6/Term_1/Chapter_3/Medium/ta/class6_t1_ratioandproportion_l2_tamil_b6014c.mp4",
+            "storage": "local",
+            "migratedFromBlob": false,
+            "sizeBytes": 4554806,
+            "sha256": "b6014c6831ccbcc07e50fa65ac12b0cc0876ed5efe0017b43ff2154243bc4982",
+            "order": 3,
+            "status": "published",
+            "uploadedAt": "2026-12-22T17:10:55.452Z"
           }
         ],
         "high": [
@@ -367,6 +393,72 @@
             "order": 2,
             "status": "published",
             "uploadedAt": "2026-12-21T12:14:30.951Z"
+          },
+          {
+            "id": "vid-mxyys5ci-2582c4",
+            "title": "Ratio and proportion",
+            "language": "ta",
+            "url": "src/Videos/Class_6/Term_1/Chapter_3/High/ta/class6_t1_ratioandproportion_l3_tamil_cab79d.mp4",
+            "storage": "local",
+            "migratedFromBlob": false,
+            "sizeBytes": 3579427,
+            "sha256": "cab79d49e72e250182d246e12404bdab3dfcd33df5c9db8e550d83abf5f24ca2",
+            "order": 3,
+            "status": "published",
+            "uploadedAt": "2026-12-22T17:14:57.426Z"
+          }
+        ]
+      },
+      "levelManuals": {
+        "low": [
+          {
+            "id": "gman-mxyyh6uc-435f09",
+            "title": "Easy Level GeoGebra Manuals · Ch 3: Ratio and Proportion",
+            "description": "",
+            "url": "manuals/Class_6/Term_1/Chapter_3/Easy/en/class6_t1_ratioandproportion_l1_manual_english_062036.pdf",
+            "language": "en",
+            "difficultyLevel": "low",
+            "storage": "local",
+            "sizeBytes": 1542425,
+            "sha256": "062036a9846ae4c3a9557bf970ad36c7a4f7df1266da6dbe5a3ba74a3a7a8828",
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-22T17:06:26.148Z",
+            "updatedAt": "2026-12-22T17:06:26.148Z"
+          }
+        ],
+        "medium": [
+          {
+            "id": "gman-mxyyo4w0-be3f88",
+            "title": "Medium Level GeoGebra Manuals · Ch 3: Ratio and Proportion",
+            "description": "",
+            "url": "manuals/Class_6/Term_1/Chapter_3/Medium/en/class6_t1_ratioandproportion_l2_manual_english-docx_581b1d.pdf",
+            "language": "en",
+            "difficultyLevel": "medium",
+            "storage": "local",
+            "sizeBytes": 547270,
+            "sha256": "581b1d1d1c6db13aef50e0be4d088f8f319985558c937d7816ff5aea9799b904",
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-22T17:11:50.208Z",
+            "updatedAt": "2026-12-22T17:11:50.208Z"
+          }
+        ],
+        "high": [
+          {
+            "id": "gman-mxyysnw5-f8c129",
+            "title": "High Level GeoGebra Manuals · Ch 3: Ratio and Proportion",
+            "description": "",
+            "url": "manuals/Class_6/Term_1/Chapter_3/High/en/class6_t1_ratioandproportion_l3_manual_97d27e.pdf",
+            "language": "en",
+            "difficultyLevel": "high",
+            "storage": "local",
+            "sizeBytes": 445432,
+            "sha256": "97d27ec6992546133fe4b042f75e0d589304223f86b240546dd4c1122753a416",
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-22T17:15:21.461Z",
+            "updatedAt": "2026-12-22T17:15:21.461Z"
           }
         ]
       }
@@ -2125,6 +2217,13 @@
   },
   "publishLog": [
     {
+      "id": "pub-mxyyujja-d316d1",
+      "publishedAt": "2026-12-22T17:16:49.126Z",
+      "summary": "class 6 Term 1 Ratio and proportion",
+      "gitCommitted": true,
+      "gitPushed": true
+    },
+    {
       "id": "pub-mxykxv85-ced78c",
       "publishedAt": "2026-12-22T10:47:29.621Z",
       "summary": "class 6 term 1 statistics chapter all levels tamil video",
@@ -2326,13 +2425,6 @@
       "summary": "Published latest content snapshot.",
       "gitCommitted": true,
       "gitPushed": true
-    },
-    {
-      "id": "pub-mxk9b8fk-6c5556",
-      "publishedAt": "2026-12-12T10:13:11.408Z",
-      "summary": "Published latest content snapshot.",
-      "gitCommitted": false,
-      "gitPushed": false
     }
   ]
 }
