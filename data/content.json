@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-22T09:40:41.149Z",
-  "publishedAt": "2026-12-22T09:40:41.149Z",
+  "updatedAt": "2026-12-22T10:02:37.552Z",
+  "publishedAt": "2026-12-22T10:02:37.551Z",
   "hasUnpublishedChanges": false,
   "classes": [
     {
@@ -154,6 +154,19 @@
             "order": 2,
             "status": "published",
             "uploadedAt": "2026-12-21T12:10:21.741Z"
+          },
+          {
+            "id": "vid-mxyj3t2o-58c395",
+            "title": "Addition, Subtraction and Estimation with Large Numbers",
+            "language": "ta",
+            "url": "src/Videos/Class_6/Term_1/Chapter_1/Medium/ta/class6_t1_numbers_level_2_tamil_e07862.mp4",
+            "storage": "local",
+            "migratedFromBlob": false,
+            "sizeBytes": 6684622,
+            "sha256": "e07862cb159f9ea917e74d6b60a372ea3d8589acd7fd898d7d1bf533b80ad502",
+            "order": 3,
+            "status": "published",
+            "uploadedAt": "2026-12-22T09:56:07.535Z"
           }
         ],
         "high": [
@@ -169,6 +182,19 @@
             "order": 2,
             "status": "published",
             "uploadedAt": "2026-12-21T12:11:16.152Z"
+          },
+          {
+            "id": "vid-mxyjae4f-78f7ed",
+            "title": "Numbers",
+            "language": "ta",
+            "url": "src/Videos/Class_6/Term_1/Chapter_1/High/ta/class6_t1_numbers_level3_tamil_de5866.mp4",
+            "storage": "local",
+            "migratedFromBlob": false,
+            "sizeBytes": 4044193,
+            "sha256": "de5866f978286a7d172e0cc5cbd5d8f8c2fc2404600576c875631c8220705ef2",
+            "order": 3,
+            "status": "published",
+            "uploadedAt": "2026-12-22T10:01:14.751Z"
           }
         ]
       },
@@ -190,8 +216,40 @@
             "updatedAt": "2026-12-22T09:31:19.852Z"
           }
         ],
-        "medium": [],
-        "high": []
+        "medium": [
+          {
+            "id": "gman-mxyj4joe-b6b81d",
+            "title": "Addition, Subtraction and Estimation with Large Numbers",
+            "description": "",
+            "url": "manuals/Class_6/Term_1/Chapter_1/Medium/en/class6_t1_numbers_level2_manual_5963d7.pdf",
+            "language": "en",
+            "difficultyLevel": "medium",
+            "storage": "local",
+            "sizeBytes": 647750,
+            "sha256": "5963d79dcf7be4d488d083bb04bc5f5ff3af61cc4027e1e09ae3a0971cf4ea33",
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-22T09:56:42.014Z",
+            "updatedAt": "2026-12-22T09:56:42.014Z"
+          }
+        ],
+        "high": [
+          {
+            "id": "gman-mxyjakwz-1903ba",
+            "title": "Numbers",
+            "description": "",
+            "url": "manuals/Class_6/Term_1/Chapter_1/High/en/class6_t1_numbers_level3_manual_07b34b.pdf",
+            "language": "en",
+            "difficultyLevel": "high",
+            "storage": "local",
+            "sizeBytes": 395251,
+            "sha256": "07b34bc742c42a8a15ce7b8538d8ca24c7ce7819dc20d5c095a3b2e38f58f3b4",
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-22T10:01:23.555Z",
+            "updatedAt": "2026-12-22T10:01:23.555Z"
+          }
+        ]
       }
     },
     {
@@ -1974,6 +2032,13 @@
     ]
   },
   "publishLog": [
+    {
+      "id": "pub-mxyjc60f-367ef1",
+      "publishedAt": "2026-12-22T10:02:37.551Z",
+      "summary": "Class 6 Term 1 medium and high level",
+      "gitCommitted": true,
+      "gitPushed": true
+    },
     {
       "id": "pub-mxyijy9p-7765b0",
       "publishedAt": "2026-12-22T09:40:41.149Z",
