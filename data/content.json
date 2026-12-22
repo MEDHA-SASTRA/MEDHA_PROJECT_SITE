@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-22T10:02:48.941Z",
-  "publishedAt": "2026-12-22T10:02:48.941Z",
+  "updatedAt": "2026-12-22T10:47:20.481Z",
+  "publishedAt": "2026-12-22T10:47:20.480Z",
   "hasUnpublishedChanges": false,
   "classes": [
     {
@@ -451,6 +451,19 @@
             "order": 2,
             "status": "published",
             "uploadedAt": "2026-12-21T12:15:40.876Z"
+          },
+          {
+            "id": "vid-mxyknpaz-ec21fa",
+            "title": "Tally Marks, Tables, Pictograph",
+            "language": "ta",
+            "url": "src/Videos/Class_6/Term_1/Chapter_5/Low/ta/class6_t1_statistics_l1_tam_v1_9d7304.mp4",
+            "storage": "local",
+            "migratedFromBlob": false,
+            "sizeBytes": 4120725,
+            "sha256": "9d7304cd102c2971689719cbfae97f6f999abb9bcff9d7f2ba27aae524b2dc90",
+            "order": 3,
+            "status": "published",
+            "uploadedAt": "2026-12-22T10:39:35.387Z"
           }
         ],
         "medium": [
@@ -466,6 +479,19 @@
             "order": 2,
             "status": "published",
             "uploadedAt": "2026-12-21T12:16:36.222Z"
+          },
+          {
+            "id": "vid-mxykrm95-18962d",
+            "title": "PICTOGRAPH AND BAR GRAPH",
+            "language": "ta",
+            "url": "src/Videos/Class_6/Term_1/Chapter_5/Medium/ta/class6_t1_statistics_l2_tam_v1_b5ea87.mp4",
+            "storage": "local",
+            "migratedFromBlob": false,
+            "sizeBytes": 2900171,
+            "sha256": "b5ea8783ba1d420e3421e594d2e975f9102c44228c46011e315d73d73a938cae",
+            "order": 3,
+            "status": "published",
+            "uploadedAt": "2026-12-22T10:42:38.057Z"
           }
         ],
         "high": [
@@ -481,6 +507,72 @@
             "order": 2,
             "status": "published",
             "uploadedAt": "2026-12-21T12:17:28.432Z"
+          },
+          {
+            "id": "vid-mxykvww2-784e52",
+            "title": "Data Handling",
+            "language": "ta",
+            "url": "src/Videos/Class_6/Term_1/Chapter_5/High/ta/class6_t1_statistics_l3_tam_v1_8838ef.mp4",
+            "storage": "local",
+            "migratedFromBlob": false,
+            "sizeBytes": 3662606,
+            "sha256": "8838ef2dad8bb846552c7c9f6695d4f9b64a0b7faacc5cd57157669a17f1f517",
+            "order": 3,
+            "status": "published",
+            "uploadedAt": "2026-12-22T10:45:58.466Z"
+          }
+        ]
+      },
+      "levelManuals": {
+        "low": [
+          {
+            "id": "gman-mxykoedz-db2608",
+            "title": "Tally Marks, Tables, Pictograph",
+            "description": "",
+            "url": "manuals/Class_6/Term_1/Chapter_5/Easy/en/class6_t1_statistics_l1_manual_dbc789.pdf",
+            "language": "en",
+            "difficultyLevel": "low",
+            "storage": "local",
+            "sizeBytes": 355051,
+            "sha256": "dbc78945af14a84f7fa442f031acdd2976734971aadbe60669d3344a838bffcd",
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-22T10:40:07.895Z",
+            "updatedAt": "2026-12-22T10:40:07.895Z"
+          }
+        ],
+        "medium": [
+          {
+            "id": "gman-mxyksagb-281843",
+            "title": "PICTOGRAPH AND BAR GRAPH",
+            "description": "",
+            "url": "manuals/Class_6/Term_1/Chapter_5/Medium/en/class6_t1_statistics_l2_manual_7e176a.pdf",
+            "language": "en",
+            "difficultyLevel": "medium",
+            "storage": "local",
+            "sizeBytes": 406808,
+            "sha256": "7e176af3d3f3653acf80ff1e42e4ccf0296e5732a8346cb9e6e16815cc7e5749",
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-22T10:43:09.419Z",
+            "updatedAt": "2026-12-22T10:43:09.419Z"
+          }
+        ],
+        "high": [
+          {
+            "id": "gman-mxykvk7e-d0e232",
+            "title": "Data Handling",
+            "description": "",
+            "url": "manuals/Class_6/Term_1/Chapter_5/High/en/class6_t1_statistics_l3_manual_96d00a.pdf",
+            "language": "en",
+            "difficultyLevel": "high",
+            "storage": "local",
+            "sizeBytes": 921599,
+            "sha256": "96d00a3ec222f8ec3c23c4f89543ffe4964be0a7d14373a71092b8e3c702f6be",
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-22T10:45:42.026Z",
+            "updatedAt": "2026-12-22T10:45:42.026Z"
           }
         ]
       }
@@ -2033,6 +2125,13 @@
   },
   "publishLog": [
     {
+      "id": "pub-mxykxo68-8be1f3",
+      "publishedAt": "2026-12-22T10:47:20.480Z",
+      "summary": "class 6 term 1 statistics chapter all levels tamil video",
+      "gitCommitted": true,
+      "gitPushed": true
+    },
+    {
       "id": "pub-mxyjcest-43df19",
       "publishedAt": "2026-12-22T10:02:48.941Z",
       "summary": "Class 6 Term 1 medium and high level",
@@ -2232,13 +2331,6 @@
       "id": "pub-mxk97gcp-db1f4d",
       "publishedAt": "2026-12-12T10:10:15.049Z",
       "summary": "Published 1 update(s) to student site.",
-      "gitCommitted": false,
-      "gitPushed": false
-    },
-    {
-      "id": "pub-initial",
-      "publishedAt": "2026-12-12T09:55:23.843Z",
-      "summary": "Initialized file-based content with Classes 6–9 (including 9 standardized chapters for Classes 8 and 9).",
       "gitCommitted": false,
       "gitPushed": false
     }
