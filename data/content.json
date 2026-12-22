@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-21T13:08:42.870Z",
-  "publishedAt": "2026-12-21T13:08:42.870Z",
+  "updatedAt": "2026-12-22T09:40:41.149Z",
+  "publishedAt": "2026-12-22T09:40:41.149Z",
   "hasUnpublishedChanges": false,
   "classes": [
     {
@@ -126,6 +126,19 @@
             "order": 3,
             "status": "published",
             "uploadedAt": "2026-12-21T12:08:07.930Z"
+          },
+          {
+            "id": "vid-mxyibp3b-f0c854",
+            "title": "Large Numbers, place value and commas",
+            "language": "ta",
+            "url": "src/Videos/Class_6/Term_1/Chapter_1/Low/ta/class6_maths_tamil_silent_197e24.mp4",
+            "storage": "local",
+            "migratedFromBlob": false,
+            "sizeBytes": 8100400,
+            "sha256": "197e248d9b1c64cc1c6483578f84d362a11dd99f1bc9be8fd96a58d3597a8aa0",
+            "order": 4,
+            "status": "published",
+            "uploadedAt": "2026-12-22T09:34:16.007Z"
           }
         ],
         "medium": [
@@ -158,6 +171,27 @@
             "uploadedAt": "2026-12-21T12:11:16.152Z"
           }
         ]
+      },
+      "levelManuals": {
+        "low": [
+          {
+            "id": "gman-mxyi7x64-e8a9e2",
+            "title": "Class6 T1 numbers level 1 manual",
+            "description": "",
+            "url": "manuals/Class_6/Term_1/Chapter_1/Easy/en/class6_t1_numbers_level_1_manual_bf3029.pdf",
+            "language": "en",
+            "difficultyLevel": "low",
+            "storage": "local",
+            "sizeBytes": 545992,
+            "sha256": "bf3029d86bdca3bed34952f598fa977f347feac24f077dc04801e8d8e0dae670",
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-22T09:31:19.852Z",
+            "updatedAt": "2026-12-22T09:31:19.852Z"
+          }
+        ],
+        "medium": [],
+        "high": []
       }
     },
     {
@@ -1941,9 +1975,9 @@
   },
   "publishLog": [
     {
-      "id": "pub-mxxajmk6-dcefc9",
-      "publishedAt": "2026-12-21T13:08:42.870Z",
-      "summary": "the balance video uploaded",
+      "id": "pub-mxyijy9p-7765b0",
+      "publishedAt": "2026-12-22T09:40:41.149Z",
+      "summary": "tamil class 6 Term 1 level 1 numbers chaptesr",
       "gitCommitted": true,
       "gitPushed": true
     },
