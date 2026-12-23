@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-23T08:07:14.748Z",
-  "publishedAt": "2026-12-23T08:07:14.748Z",
+  "updatedAt": "2026-12-23T09:44:05.924Z",
+  "publishedAt": "2026-12-23T09:44:05.924Z",
   "hasUnpublishedChanges": false,
   "classes": [
     {
@@ -1075,7 +1075,7 @@
         "low": [
           {
             "id": "vid-mxx8swud-31baf5",
-            "title": "1: Measurements",
+            "title": "Measurements",
             "language": "en",
             "url": "src/Videos/Class_6/Term_2/Chapter_2/Low/en/class-6-term-2-measurement-level-1_a48953.mp4",
             "storage": "local",
@@ -1085,6 +1085,19 @@
             "order": 2,
             "status": "published",
             "uploadedAt": "2026-12-21T12:19:56.869Z"
+          },
+          {
+            "id": "vid-mxzxqux0-e87849",
+            "title": "Class6 T2 Measurements L1 Tamil",
+            "language": "ta",
+            "url": "src/Videos/Class_6/Term_2/Chapter_2/Low/ta/class6_t2_measurements_l1_tamil_13d64c.mp4",
+            "storage": "local",
+            "migratedFromBlob": false,
+            "sizeBytes": 7623245,
+            "sha256": "13d64cc8abaf3b366e7dcbde08867b24b46dc7a44bdaf69b9f104d5411bf81cf",
+            "order": 3,
+            "status": "published",
+            "uploadedAt": "2026-12-23T09:33:43.812Z"
           }
         ],
         "medium": [
@@ -1100,6 +1113,19 @@
             "order": 2,
             "status": "published",
             "uploadedAt": "2026-12-21T12:21:03.465Z"
+          },
+          {
+            "id": "vid-mxzxxj00-3414c1",
+            "title": "Measurements",
+            "language": "ta",
+            "url": "src/Videos/Class_6/Term_2/Chapter_2/Medium/ta/class6_t2_measurement_l2_tamil_089d9b.mp4",
+            "storage": "local",
+            "migratedFromBlob": false,
+            "sizeBytes": 7457646,
+            "sha256": "089d9b742a938763eb9fb61357ec45c11d2548d5c0723b77f0f66653af70c8fe",
+            "order": 3,
+            "status": "published",
+            "uploadedAt": "2026-12-23T09:38:54.960Z"
           }
         ],
         "high": [
@@ -1115,6 +1141,72 @@
             "order": 2,
             "status": "published",
             "uploadedAt": "2026-12-21T12:23:15.757Z"
+          },
+          {
+            "id": "vid-mxzy2j1a-5f069a",
+            "title": "Measurements",
+            "language": "ta",
+            "url": "src/Videos/Class_6/Term_2/Chapter_2/High/ta/class6_t2_measurement_l3_tamil_9c853c.mp4",
+            "storage": "local",
+            "migratedFromBlob": false,
+            "sizeBytes": 19189767,
+            "sha256": "9c853ce36fe41cdce2f889214bc0ba432816b41e3c7212f64031cdad0acec040",
+            "order": 3,
+            "status": "published",
+            "uploadedAt": "2026-12-23T09:42:48.286Z"
+          }
+        ]
+      },
+      "levelManuals": {
+        "low": [
+          {
+            "id": "gman-mxzxrao7-0e83e7",
+            "title": "Measurements L1 Manua",
+            "description": "",
+            "url": "manuals/Class_6/Term_2/Chapter_2/Easy/en/class6_t2_measurements_l1_manual-docx_efc271.pdf",
+            "language": "en",
+            "difficultyLevel": "low",
+            "storage": "local",
+            "sizeBytes": 577659,
+            "sha256": "efc271a3ef9eb6bf50720fc76b0623a167e5406ea336558a6f866e27c1a7d166",
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-23T09:34:04.230Z",
+            "updatedAt": "2026-12-23T09:34:04.230Z"
+          }
+        ],
+        "medium": [
+          {
+            "id": "gman-mxzxy9oj-47ddea",
+            "title": "Class6 T2 Measurement L2 Manual.docx",
+            "description": "",
+            "url": "manuals/Class_6/Term_2/Chapter_2/Medium/en/class6_t2_measurement_l2_manual-docx_86f923.pdf",
+            "language": "en",
+            "difficultyLevel": "medium",
+            "storage": "local",
+            "sizeBytes": 473812,
+            "sha256": "86f923e8a5738e03d091b87528ac5f0604a641f6e55f18f0fb33b201c20e282e",
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-23T09:39:29.538Z",
+            "updatedAt": "2026-12-23T09:39:29.538Z"
+          }
+        ],
+        "high": [
+          {
+            "id": "gman-mxzy2g0r-e007b9",
+            "title": "Class6 T2 Measurement L3 Manual",
+            "description": "",
+            "url": "manuals/Class_6/Term_2/Chapter_2/High/en/class6_t2_measurement_l3_manual-docx_34f44d.pdf",
+            "language": "en",
+            "difficultyLevel": "high",
+            "storage": "local",
+            "sizeBytes": 119742,
+            "sha256": "34f44d8fdae58cb3a7e7a64334a359a27c333b15f901e2d2a57f276b9a36b5f4",
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-23T09:42:44.379Z",
+            "updatedAt": "2026-12-23T09:42:44.379Z"
           }
         ]
       }
@@ -2535,6 +2627,13 @@
   },
   "publishLog": [
     {
+      "id": "pub-mxzy46xw-67fe74",
+      "publishedAt": "2026-12-23T09:44:05.924Z",
+      "summary": "Class 6 measurements Term 2",
+      "gitCommitted": true,
+      "gitPushed": true
+    },
+    {
       "id": "pub-mxzunn0c-4ee31a",
       "publishedAt": "2026-12-23T08:07:14.748Z",
       "summary": "Class 6 Term Numbers",
@@ -2736,13 +2835,6 @@
       "summary": "Published latest content snapshot.",
       "gitCommitted": true,
       "gitPushed": true
-    },
-    {
-      "id": "pub-mxk9ehny-f60a1a",
-      "publishedAt": "2026-12-12T10:15:43.342Z",
-      "summary": "Published latest content snapshot.",
-      "gitCommitted": false,
-      "gitPushed": false
     }
   ]
 }
