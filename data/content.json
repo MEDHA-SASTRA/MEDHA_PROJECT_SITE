@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-22T17:16:49.126Z",
-  "publishedAt": "2026-12-22T17:16:49.126Z",
+  "updatedAt": "2026-12-23T05:24:53.422Z",
+  "publishedAt": "2026-12-23T05:24:53.422Z",
   "hasUnpublishedChanges": false,
   "classes": [
     {
@@ -487,6 +487,19 @@
             "status": "published",
             "uploadedAt": "2026-12-20T11:37:28.553Z",
             "language": "en"
+          },
+          {
+            "id": "vid-mxznyg1t-c5041e",
+            "title": "Making Angles with Dots",
+            "language": "ta",
+            "url": "src/Videos/Class_6/Term_1/Chapter_4/Low/ta/class6_t1_geometry_l1_tamil_c0cb6f.mp4",
+            "storage": "local",
+            "migratedFromBlob": false,
+            "sizeBytes": 6429288,
+            "sha256": "c0cb6f9251631fcce280519e54cf68cd7d740a42b78069d0b09e0c6a13966f90",
+            "order": 2,
+            "status": "published",
+            "uploadedAt": "2026-12-23T04:59:41.632Z"
           }
         ],
         "medium": [
@@ -500,6 +513,19 @@
             "status": "published",
             "uploadedAt": "2026-12-20T11:46:53.749Z",
             "language": "en"
+          },
+          {
+            "id": "vid-mxzol1cm-27e988",
+            "title": "Complementary and Supplementary Angles",
+            "language": "ta",
+            "url": "src/Videos/Class_6/Term_1/Chapter_4/Medium/ta/class6_t1_geometry_l2_tamil_a19bea.mp4",
+            "storage": "local",
+            "migratedFromBlob": false,
+            "sizeBytes": 10019980,
+            "sha256": "a19bea8b95d26bab748bb56a76bf167b9d701c23a82d0061f4025126c0ea2033",
+            "order": 2,
+            "status": "published",
+            "uploadedAt": "2026-12-23T05:17:15.670Z"
           }
         ],
         "high": [
@@ -513,6 +539,72 @@
             "status": "published",
             "uploadedAt": "2026-12-20T11:48:30.121Z",
             "language": "en"
+          },
+          {
+            "id": "vid-mxzoq5sj-59c686",
+            "title": "Lines, Points of Concurrency and Points of Intersection",
+            "language": "ta",
+            "url": "src/Videos/Class_6/Term_1/Chapter_4/High/ta/class6_t1_geometry_l3_tamil_ac19b6.mp4",
+            "storage": "local",
+            "migratedFromBlob": false,
+            "sizeBytes": 5972866,
+            "sha256": "ac19b63a2290a3519d5723105cc6e7dc03b6b15ecb35ac8c966aee797e1d48f8",
+            "order": 2,
+            "status": "published",
+            "uploadedAt": "2026-12-23T05:21:14.706Z"
+          }
+        ]
+      },
+      "levelManuals": {
+        "low": [
+          {
+            "id": "gman-mxzny2xx-1098d7",
+            "title": "Making Angles with Dots",
+            "description": "",
+            "url": "manuals/Class_6/Term_1/Chapter_4/Easy/en/class6_t1_geometry_l1_manual-docx_f71eba.pdf",
+            "language": "en",
+            "difficultyLevel": "low",
+            "storage": "local",
+            "sizeBytes": 1490385,
+            "sha256": "f71eba2cee66745877a92f09182fc7b899dd4d7087b2f2818737c35cedd45348",
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-23T04:59:24.645Z",
+            "updatedAt": "2026-12-23T04:59:24.645Z"
+          }
+        ],
+        "medium": [
+          {
+            "id": "gman-mxzolkgb-6e466a",
+            "title": "Complementary and Supplementary Angles",
+            "description": "",
+            "url": "manuals/Class_6/Term_1/Chapter_4/Medium/en/class6_t1_geometry_l2_manual-docx_7b1571.pdf",
+            "language": "en",
+            "difficultyLevel": "medium",
+            "storage": "local",
+            "sizeBytes": 547934,
+            "sha256": "7b157139b18dfcc11d3fef133e66ea19862ae6014cb706ac6ef39c5bc1799088",
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-23T05:17:40.427Z",
+            "updatedAt": "2026-12-23T05:17:40.427Z"
+          }
+        ],
+        "high": [
+          {
+            "id": "gman-mxzospt7-9d1659",
+            "title": "Lines, Points of Concurrency and Points of Intersection",
+            "description": "",
+            "url": "manuals/Class_6/Term_1/Chapter_4/High/en/class6_t1_geometry_l3_manual-docx_249ac9.pdf",
+            "language": "en",
+            "difficultyLevel": "high",
+            "storage": "local",
+            "sizeBytes": 913780,
+            "sha256": "249ac978ea0de2132bfbc49630f44a0a873a4d7978852d27f40aa0dc8c196aae",
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-23T05:23:13.963Z",
+            "updatedAt": "2026-12-23T05:23:13.963Z"
           }
         ]
       }
@@ -693,6 +785,19 @@
             "status": "published",
             "uploadedAt": "2026-12-20T11:51:53.366Z",
             "language": "en"
+          },
+          {
+            "id": "vid-mxzl9qih-03a320",
+            "title": "Counting The Ways",
+            "language": "ta",
+            "url": "src/Videos/Class_6/Term_1/Chapter_6/Low/ta/class6_t1_information_processing_l1_tamil_80de1d.mp4",
+            "storage": "local",
+            "migratedFromBlob": false,
+            "sizeBytes": 12646915,
+            "sha256": "80de1de03d7c1fcd7a9f8da31990ea896de03194c0ea7073a0e4ab6e9af5eae8",
+            "order": 2,
+            "status": "published",
+            "uploadedAt": "2026-12-23T03:44:29.561Z"
           }
         ],
         "medium": [
@@ -706,6 +811,19 @@
             "status": "published",
             "uploadedAt": "2026-12-20T11:54:30.264Z",
             "language": "en"
+          },
+          {
+            "id": "vid-mxzlgpcu-365ce3",
+            "title": "Class6 T1 information Processing L2 Tamil",
+            "language": "ta",
+            "url": "src/Videos/Class_6/Term_1/Chapter_6/Medium/ta/class6_t1_information_processing_l2_tamil_6ebd24.mp4",
+            "storage": "local",
+            "migratedFromBlob": false,
+            "sizeBytes": 12386964,
+            "sha256": "6ebd24632de3eaab418adccb0e67c9237c620aaaa0dae9129db61a4b4740362d",
+            "order": 2,
+            "status": "published",
+            "uploadedAt": "2026-12-23T03:49:54.654Z"
           }
         ],
         "high": [
@@ -719,6 +837,72 @@
             "status": "published",
             "uploadedAt": "2026-12-20T11:56:58.535Z",
             "language": "en"
+          },
+          {
+            "id": "vid-mxzljyil-f79c22",
+            "title": "Class6 T1 information Processing L3 Tamil",
+            "language": "ta",
+            "url": "src/Videos/Class_6/Term_1/Chapter_6/High/ta/class6_t1_information_processing_l3_tamil_6f495e.mp4",
+            "storage": "local",
+            "migratedFromBlob": false,
+            "sizeBytes": 7290008,
+            "sha256": "6f495e8837fe7f44ac6eb5377b814fad496631286a8a6040cd360dd76e0fdade",
+            "order": 2,
+            "status": "published",
+            "uploadedAt": "2026-12-23T03:52:26.493Z"
+          }
+        ]
+      },
+      "levelManuals": {
+        "low": [
+          {
+            "id": "gman-mxzlalok-ffdc74",
+            "title": "Information Processing",
+            "description": "",
+            "url": "manuals/Class_6/Term_1/Chapter_6/Easy/en/class6_t1_information_processing_l1_manual-docx_9d2ec9.pdf",
+            "language": "en",
+            "difficultyLevel": "low",
+            "storage": "local",
+            "sizeBytes": 1035471,
+            "sha256": "9d2ec91e5c63af2048e366a7d3e01b203d1df103603b5cc6d4521cf2d1f13050",
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-23T03:45:09.955Z",
+            "updatedAt": "2026-12-23T03:45:09.955Z"
+          }
+        ],
+        "medium": [
+          {
+            "id": "gman-mxzlgjgz-2b60bc",
+            "title": "Information Processing",
+            "description": "",
+            "url": "manuals/Class_6/Term_1/Chapter_6/Medium/en/class6_t1_information_processing_l2_manual-docx_9e0801.pdf",
+            "language": "en",
+            "difficultyLevel": "medium",
+            "storage": "local",
+            "sizeBytes": 984336,
+            "sha256": "9e0801406c43e53eab52b74e6fac3ffcadedcd13804318233bc3fd164b7a582e",
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-23T03:49:47.027Z",
+            "updatedAt": "2026-12-23T03:49:47.027Z"
+          }
+        ],
+        "high": [
+          {
+            "id": "gman-mxzlqatn-cb2eb0",
+            "title": "Information Processing",
+            "description": "",
+            "url": "manuals/Class_6/Term_1/Chapter_6/High/en/class6_t1_information_processing_l3_manual-docx_0d3c7b.pdf",
+            "language": "en",
+            "difficultyLevel": "high",
+            "storage": "local",
+            "sizeBytes": 641398,
+            "sha256": "0d3c7b7874ae22f29df7a3a7aa39dea9c96a7233698bab9e46ea9752b9b65a19",
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-23T03:57:22.379Z",
+            "updatedAt": "2026-12-23T03:57:22.379Z"
           }
         ]
       }
@@ -2217,6 +2401,13 @@
   },
   "publishLog": [
     {
+      "id": "pub-mxzouujy-8d3992",
+      "publishedAt": "2026-12-23T05:24:53.422Z",
+      "summary": "Geomentry, information processing for class 6 term 1",
+      "gitCommitted": true,
+      "gitPushed": true
+    },
+    {
       "id": "pub-mxyyujja-d316d1",
       "publishedAt": "2026-12-22T17:16:49.126Z",
       "summary": "class 6 Term 1 Ratio and proportion",
@@ -2418,13 +2609,6 @@
       "summary": "Published latest content snapshot.",
       "gitCommitted": false,
       "gitPushed": false
-    },
-    {
-      "id": "pub-mxk9bn4m-a9c6c4",
-      "publishedAt": "2026-12-12T10:13:30.454Z",
-      "summary": "Published latest content snapshot.",
-      "gitCommitted": true,
-      "gitPushed": true
     }
   ]
 }
