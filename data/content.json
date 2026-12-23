@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-23T05:24:53.422Z",
-  "publishedAt": "2026-12-23T05:24:53.422Z",
+  "updatedAt": "2026-12-23T08:07:14.748Z",
+  "publishedAt": "2026-12-23T08:07:14.748Z",
   "hasUnpublishedChanges": false,
   "classes": [
     {
@@ -920,9 +920,143 @@
       "status": "published",
       "added": "2026-12-20",
       "levels": {
-        "low": [],
-        "medium": [],
-        "high": []
+        "low": [
+          {
+            "id": "vid-mxzp6tqb-26f378",
+            "title": "Class6 Primes HCF Tamil silent",
+            "language": "ta",
+            "url": "src/Videos/Class_6/Term_2/Chapter_1/Low/ta/class6_primes_hcf_tamil_silent_2d231a.mp4",
+            "storage": "local",
+            "migratedFromBlob": false,
+            "sizeBytes": 6810949,
+            "sha256": "2d231a41c6e56c921ad60cc36b16ee8ba54b3ac2327b779a57bded6a5dbf906f",
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-23T05:34:12.227Z"
+          },
+          {
+            "id": "vid-mxzpjdwe-24105c",
+            "title": "Class6 Primes HCF English voiced",
+            "language": "en",
+            "url": "src/Videos/Class_6/Term_2/Chapter_1/Low/en/class6_primes_hcf_english_voiced_3e6c78.mp4",
+            "storage": "local",
+            "migratedFromBlob": false,
+            "sizeBytes": 10581840,
+            "sha256": "3e6c78921bc30ea561454f1d964e187267471df00d59ba61d2cff6cba7ffc149",
+            "order": 2,
+            "status": "published",
+            "uploadedAt": "2026-12-23T05:43:58.238Z"
+          }
+        ],
+        "medium": [
+          {
+            "id": "vid-mxzpo1u1-18b50c",
+            "title": "Class6 Maths English voiced",
+            "language": "en",
+            "url": "src/Videos/Class_6/Term_2/Chapter_1/Medium/en/class6_maths_english_voiced_7b83fd.mp4",
+            "storage": "local",
+            "migratedFromBlob": false,
+            "sizeBytes": 7822636,
+            "sha256": "7b83fdce3096dd7c50e44e89349cc16677882fea92338b50c2e4d35dff4301fb",
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-23T05:47:35.880Z"
+          },
+          {
+            "id": "vid-mxzqgbl0-8c6878",
+            "title": "Prime numbers",
+            "language": "ta",
+            "url": "src/Videos/Class_6/Term_2/Chapter_1/Medium/ta/class6_maths_tamil_silent_6aea9e.mp4",
+            "storage": "local",
+            "migratedFromBlob": false,
+            "sizeBytes": 4369829,
+            "sha256": "6aea9ecefbf8ff7f05356e50f9857659f47711bcbb7b613be855740507c6ce58",
+            "order": 2,
+            "status": "published",
+            "uploadedAt": "2026-12-23T06:09:34.884Z"
+          }
+        ],
+        "high": [
+          {
+            "id": "vid-mxzujh5v-9a4655",
+            "title": "LCM",
+            "language": "en",
+            "url": "src/Videos/Class_6/Term_2/Chapter_1/High/en/lcm_class6_english_voiced_6cfff3.mp4",
+            "storage": "local",
+            "migratedFromBlob": false,
+            "sizeBytes": 9985351,
+            "sha256": "6cfff33978b589ca81f5a21bf19d185fce78e585c93a6eae55ba9fb9c4f9f32f",
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-23T08:04:00.547Z"
+          },
+          {
+            "id": "vid-mxzuknce-606713",
+            "title": "LCM",
+            "language": "ta",
+            "url": "src/Videos/Class_6/Term_2/Chapter_1/High/ta/lcm_class6_tamil_silent_6db94e.mp4",
+            "storage": "local",
+            "migratedFromBlob": false,
+            "sizeBytes": 5538054,
+            "sha256": "6db94e3eb54e5e780c6ad850991dfa86bf1736fa7b86aba1a6766424f4b220b8",
+            "order": 2,
+            "status": "published",
+            "uploadedAt": "2026-12-23T08:04:55.213Z"
+          }
+        ]
+      },
+      "levelManuals": {
+        "low": [
+          {
+            "id": "gman-mxzp87hl-0da42a",
+            "title": "Prime HCF manual",
+            "description": "",
+            "url": "manuals/Class_6/Term_2/Chapter_1/Easy/en/class6_primes_hcf_manual-docx_9d7397.pdf",
+            "language": "en",
+            "difficultyLevel": "low",
+            "storage": "local",
+            "sizeBytes": 3162599,
+            "sha256": "9d7397d10b0de163bfa506813b97c82982b8e52822256a9ce4d764f18faaaba4",
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-23T05:35:16.713Z",
+            "updatedAt": "2026-12-23T05:35:16.713Z"
+          }
+        ],
+        "medium": [
+          {
+            "id": "gman-mxzuf87h-5ec102",
+            "title": "Class6 GeoGebra Manual.docx (1)",
+            "description": "",
+            "url": "manuals/Class_6/Term_2/Chapter_1/Medium/en/class6_geogebra_manual-docx-1_114657.pdf",
+            "language": "en",
+            "difficultyLevel": "medium",
+            "storage": "local",
+            "sizeBytes": 636604,
+            "sha256": "1146579478f1e8f1cd45cefc49ac403caa40a1ae1e43fd21105883ae765cb418",
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-23T08:00:42.317Z",
+            "updatedAt": "2026-12-23T08:00:42.317Z"
+          }
+        ],
+        "high": [
+          {
+            "id": "gman-mxzul1cu-7f3dea",
+            "title": "LCM Class6 GeoGebra Manual.docx",
+            "description": "",
+            "url": "manuals/Class_6/Term_2/Chapter_1/High/en/lcm_class6_geogebra_manual-docx_8a359a.pdf",
+            "language": "en",
+            "difficultyLevel": "high",
+            "storage": "local",
+            "sizeBytes": 1071074,
+            "sha256": "8a359add64a605e4bc1f6d236827d7b77b3cf984ce8cfcbd56d8d157214bc017",
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-23T08:05:13.374Z",
+            "updatedAt": "2026-12-23T08:05:13.374Z"
+          }
+        ]
       }
     },
     {
@@ -2401,6 +2535,13 @@
   },
   "publishLog": [
     {
+      "id": "pub-mxzunn0c-4ee31a",
+      "publishedAt": "2026-12-23T08:07:14.748Z",
+      "summary": "Class 6 Term Numbers",
+      "gitCommitted": true,
+      "gitPushed": true
+    },
+    {
       "id": "pub-mxzouujy-8d3992",
       "publishedAt": "2026-12-23T05:24:53.422Z",
       "summary": "Geomentry, information processing for class 6 term 1",
@@ -2599,13 +2740,6 @@
     {
       "id": "pub-mxk9ehny-f60a1a",
       "publishedAt": "2026-12-12T10:15:43.342Z",
-      "summary": "Published latest content snapshot.",
-      "gitCommitted": false,
-      "gitPushed": false
-    },
-    {
-      "id": "pub-mxk9cptx-e8e7c2",
-      "publishedAt": "2026-12-12T10:14:20.613Z",
       "summary": "Published latest content snapshot.",
       "gitCommitted": false,
       "gitPushed": false
