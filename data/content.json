@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-26T14:43:06.789Z",
-  "publishedAt": "2026-12-26T14:43:06.789Z",
+  "updatedAt": "2026-12-26T14:43:09.594Z",
+  "publishedAt": "2026-12-26T14:43:09.594Z",
   "hasUnpublishedChanges": false,
   "classes": [
     {
@@ -2942,6 +2942,13 @@
   },
   "publishLog": [
     {
+      "id": "pub-my4j4cd6-390d9c",
+      "publishedAt": "2026-12-26T14:43:09.594Z",
+      "summary": "Class 6 Term 3 fractions and integers",
+      "gitCommitted": true,
+      "gitPushed": true
+    },
+    {
       "id": "pub-my4j4a79-b85bf3",
       "publishedAt": "2026-12-26T14:43:06.789Z",
       "summary": "Class 6 Term 3 fractions and integers",
@@ -3141,13 +3148,6 @@
       "id": "pub-mxvrye36-d18e3a",
       "publishedAt": "2026-12-20T11:40:32.850Z",
       "summary": "class 6 video upload test",
-      "gitCommitted": true,
-      "gitPushed": true
-    },
-    {
-      "id": "pub-mxmwr2cn-5ea6a8",
-      "publishedAt": "2026-12-14T06:44:53.543Z",
-      "summary": "test class 10 added",
       "gitCommitted": true,
       "gitPushed": true
     }
