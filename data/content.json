@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-26T14:43:11.775Z",
-  "publishedAt": "2026-12-26T14:43:11.775Z",
+  "updatedAt": "2026-12-26T14:43:14.175Z",
+  "publishedAt": "2026-12-26T14:43:14.174Z",
   "hasUnpublishedChanges": false,
   "classes": [
     {
@@ -2942,6 +2942,13 @@
   },
   "publishLog": [
     {
+      "id": "pub-my4j4fwe-810f48",
+      "publishedAt": "2026-12-26T14:43:14.174Z",
+      "summary": "Class 6 Term 3 fractions and integers",
+      "gitCommitted": true,
+      "gitPushed": true
+    },
+    {
       "id": "pub-my4j4e1r-dd5f05",
       "publishedAt": "2026-12-26T14:43:11.775Z",
       "summary": "Class 6 Term 3 fractions and integers",
@@ -3141,13 +3148,6 @@
       "id": "pub-mxvv3jiv-4c687e",
       "publishedAt": "2026-12-20T13:08:32.023Z",
       "summary": "class 6 videos added part 2",
-      "gitCommitted": true,
-      "gitPushed": true
-    },
-    {
-      "id": "pub-mxvtidte-8774c7",
-      "publishedAt": "2026-12-20T12:24:05.234Z",
-      "summary": "class 6 videos added part 1",
       "gitCommitted": true,
       "gitPushed": true
     }
