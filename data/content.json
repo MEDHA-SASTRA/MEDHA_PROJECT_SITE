@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-23T09:44:05.924Z",
-  "publishedAt": "2026-12-23T09:44:05.924Z",
+  "updatedAt": "2026-12-26T10:35:26.427Z",
+  "publishedAt": "2026-12-26T10:35:26.427Z",
   "hasUnpublishedChanges": false,
   "classes": [
     {
@@ -1235,6 +1235,19 @@
             "status": "published",
             "uploadedAt": "2026-12-20T12:10:43.190Z",
             "language": "en"
+          },
+          {
+            "id": "vid-mxzz4ldn-7e1f30",
+            "title": "Profit, Loss and Discount",
+            "language": "ta",
+            "url": "src/Videos/Class_6/Term_2/Chapter_3/Low/ta/class6_maths_profit_loss_discount_tamil_silent_l1_13a080.mp4",
+            "storage": "local",
+            "migratedFromBlob": false,
+            "sizeBytes": 27342158,
+            "sha256": "13a0803c5a3c765a82292f35341fad67481b8046527e714ad70db69510dde9dc",
+            "order": 2,
+            "status": "published",
+            "uploadedAt": "2026-12-23T10:12:24.251Z"
           }
         ],
         "medium": [
@@ -1248,6 +1261,19 @@
             "status": "published",
             "uploadedAt": "2026-12-20T12:13:36.807Z",
             "language": "en"
+          },
+          {
+            "id": "vid-mxzz711t-683c2e",
+            "title": "Profit and Loss",
+            "language": "ta",
+            "url": "src/Videos/Class_6/Term_2/Chapter_3/Medium/ta/tamil_profit_and_loss_silent_l2_77a90e.mp4",
+            "storage": "local",
+            "migratedFromBlob": false,
+            "sizeBytes": 6683219,
+            "sha256": "77a90e07534a79951ab2b456c8eb16423af92e0454498f529fbbbaa43d0babd6",
+            "order": 2,
+            "status": "published",
+            "uploadedAt": "2026-12-23T10:14:17.873Z"
           }
         ],
         "high": [
@@ -1261,6 +1287,19 @@
             "status": "published",
             "uploadedAt": "2026-12-20T12:17:44.229Z",
             "language": "en"
+          },
+          {
+            "id": "vid-mxzz9qwc-a476e1",
+            "title": "Profit and Loss",
+            "language": "en",
+            "url": "src/Videos/Class_6/Term_2/Chapter_3/High/en/classvi_profitloss_tamil_silent_l3_c0e997.mp4",
+            "storage": "local",
+            "migratedFromBlob": false,
+            "sizeBytes": 5024945,
+            "sha256": "c0e9977264688c481fe3e69d3cd766452da7e45f3f279cfee8956a908c197af7",
+            "order": 2,
+            "status": "published",
+            "uploadedAt": "2026-12-23T10:16:24.684Z"
           }
         ]
       }
@@ -1465,6 +1504,19 @@
             "order": 2,
             "status": "published",
             "uploadedAt": "2026-12-21T12:26:28.720Z"
+          },
+          {
+            "id": "vid-my49r6fp-f82a48",
+            "title": "Class6 T3 Fractions",
+            "language": "ta",
+            "url": "src/Videos/Class_6/Term_3/Chapter_1/Low/ta/class6_t3_fractions_l1_v1_tamil_037d68.mp4",
+            "storage": "local",
+            "migratedFromBlob": false,
+            "sizeBytes": 5556946,
+            "sha256": "037d68115cdb84e8d4ef3fff9ea1e313383bfb412b42f7e3bc68f6e90e2ac220",
+            "order": 3,
+            "status": "published",
+            "uploadedAt": "2026-12-26T10:20:58.837Z"
           }
         ],
         "medium": [
@@ -1480,6 +1532,19 @@
             "order": 2,
             "status": "published",
             "uploadedAt": "2026-12-21T12:27:25.998Z"
+          },
+          {
+            "id": "vid-my49y9h7-0c41aa",
+            "title": "Class6 T3 Fractions L2 V1 Tamil",
+            "language": "ta",
+            "url": "src/Videos/Class_6/Term_3/Chapter_1/Medium/ta/class6_t3_fractions_l2_v1_tamil_dfd14a.mp4",
+            "storage": "local",
+            "migratedFromBlob": false,
+            "sizeBytes": 7278333,
+            "sha256": "dfd14a376df68173848cbaec06b8e5efca36691442da83208c54460ead8214f8",
+            "order": 3,
+            "status": "published",
+            "uploadedAt": "2026-12-26T10:26:29.371Z"
           }
         ],
         "high": [
@@ -1495,6 +1560,56 @@
             "order": 2,
             "status": "published",
             "uploadedAt": "2026-12-21T12:28:26.540Z"
+          },
+          {
+            "id": "vid-my4a3pwa-c5dd26",
+            "title": "Fraction: Add, Subtract And Compare",
+            "language": "ta",
+            "url": "src/Videos/Class_6/Term_3/Chapter_1/High/ta/class6_t3_fractions_l3_v1_tamil_c36117.mp4",
+            "storage": "local",
+            "migratedFromBlob": false,
+            "sizeBytes": 4672593,
+            "sha256": "c36117d57907e72676603f01ad370f19f7c89b3d9156869e8920c93d1d18cf48",
+            "order": 3,
+            "status": "published",
+            "uploadedAt": "2026-12-26T10:30:43.930Z"
+          }
+        ]
+      },
+      "levelManuals": {
+        "low": [
+          {
+            "id": "gman-my49r93v-4c0830",
+            "title": "Fractions",
+            "description": "",
+            "url": "manuals/Class_6/Term_3/Chapter_1/Easy/en/class6_t3_fractions_l1_v1_manual-docx_91ab96.pdf",
+            "language": "en",
+            "difficultyLevel": "low",
+            "storage": "local",
+            "sizeBytes": 1439994,
+            "sha256": "91ab9631a458fa7fa00eb8d941da72783f5cd749a48262e3c9a11cef467d886b",
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-26T10:21:02.299Z",
+            "updatedAt": "2026-12-26T10:21:02.299Z"
+          }
+        ],
+        "medium": [],
+        "high": [
+          {
+            "id": "gman-my4a76pf-4627ea",
+            "title": "Class6 T3 Fractions L3 V1 Manual.docx",
+            "description": "",
+            "url": "manuals/Class_6/Term_3/Chapter_1/High/en/class6_t3_fractions_l3_v1_manual-docx_1f03a2.pdf",
+            "language": "en",
+            "difficultyLevel": "high",
+            "storage": "local",
+            "sizeBytes": 1740787,
+            "sha256": "1f03a27fa5ab50399d6e8d7b5b0f69a1966ebdfe9034b94b781c7d47c2c29cb7",
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-26T10:33:25.683Z",
+            "updatedAt": "2026-12-26T10:33:25.683Z"
           }
         ]
       }
@@ -1603,6 +1718,19 @@
             "language": "en",
             "migratedFromBlob": true,
             "sha256": "779e77d117772be0ef96a9cdf55d69d6e3a18b2f2fecf01eca0e8ca7158b1673"
+          },
+          {
+            "id": "vid-my48knlj-38670d",
+            "title": "Line of Symmetry",
+            "language": "ta",
+            "url": "src/Videos/Class_6/Term_3/Chapter_4/Low/ta/class6_t3_symmetry_l1_tamil_97a902.mp4",
+            "storage": "local",
+            "migratedFromBlob": false,
+            "sizeBytes": 5296179,
+            "sha256": "97a90277cc36d13edc4d08b0d1b57da2ccebe81b752df68a4864ad254fcb4516",
+            "order": 2,
+            "status": "published",
+            "uploadedAt": "2026-12-26T09:47:54.871Z"
           }
         ],
         "medium": [
@@ -1618,6 +1746,19 @@
             "language": "en",
             "migratedFromBlob": true,
             "sha256": "6ade1f71eadecb737af2ebcccc4b7fa715892b848cabcb0e109f5efa80853562"
+          },
+          {
+            "id": "vid-my48waqm-409802",
+            "title": "Class6 T3 Symmetry L2 Tamil",
+            "language": "ta",
+            "url": "src/Videos/Class_6/Term_3/Chapter_4/Medium/ta/class6_t3_symmetry_l2_tamil_061190.mp4",
+            "storage": "local",
+            "migratedFromBlob": false,
+            "sizeBytes": 14813654,
+            "sha256": "061190e127aa55ce814e3fd5d130757b41828555eeffd2ddd4ebfce22dc574c6",
+            "order": 2,
+            "status": "published",
+            "uploadedAt": "2026-12-26T09:56:58.077Z"
           }
         ],
         "high": [
@@ -1633,6 +1774,72 @@
             "language": "en",
             "migratedFromBlob": true,
             "sha256": "ffc3c275328a74c8a267a24f74909f62e6fed499d70eee2ef99bbe61d802114d"
+          },
+          {
+            "id": "vid-my49jqgu-cd44de",
+            "title": "Class6 T3 Symmetry L3 Tamil",
+            "language": "ta",
+            "url": "src/Videos/Class_6/Term_3/Chapter_4/High/ta/class6_t3_symmetry_l3_tamil_ea95a9.mp4",
+            "storage": "local",
+            "migratedFromBlob": false,
+            "sizeBytes": 6261729,
+            "sha256": "ea95a925c673b100be9f7e094e02d8b08bc7d87ebf84d3d6529a3824f05ad776",
+            "order": 2,
+            "status": "published",
+            "uploadedAt": "2026-12-26T10:15:11.550Z"
+          }
+        ]
+      },
+      "levelManuals": {
+        "low": [
+          {
+            "id": "gman-my48ogxn-dd80dd",
+            "title": "Symmetry",
+            "description": "",
+            "url": "manuals/Class_6/Term_3/Chapter_4/Easy/en/class6_t3_symmetry_l1_english_teacher_manual-docx_7f2901.pdf",
+            "language": "en",
+            "difficultyLevel": "low",
+            "storage": "local",
+            "sizeBytes": 1072172,
+            "sha256": "7f29018fca43e55b4c665bd3097d437b97eae6edbf77bf3285aa89d2e9a2d663",
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-26T09:50:52.858Z",
+            "updatedAt": "2026-12-26T09:50:52.858Z"
+          }
+        ],
+        "medium": [
+          {
+            "id": "gman-my48xd4d-9e5c2c",
+            "title": "Symmetry Manual",
+            "description": "",
+            "url": "manuals/Class_6/Term_3/Chapter_4/Medium/en/class6_t3_symmetry_l2_english_teacher_manual-docx_5b6acd.pdf",
+            "language": "en",
+            "difficultyLevel": "medium",
+            "storage": "local",
+            "sizeBytes": 349955,
+            "sha256": "5b6acd91868692a2b0f27f29a3ebe091392852582e77640703fe201febab40df",
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-26T09:57:47.821Z",
+            "updatedAt": "2026-12-26T09:57:47.821Z"
+          }
+        ],
+        "high": [
+          {
+            "id": "gman-my49kcl1-79352b",
+            "title": "Symmetry",
+            "description": "",
+            "url": "manuals/Class_6/Term_3/Chapter_4/High/en/class6_t3_symmetry_l3_teaching_manual_translation-docx_f7d5ce.pdf",
+            "language": "en",
+            "difficultyLevel": "high",
+            "storage": "local",
+            "sizeBytes": 586245,
+            "sha256": "f7d5cee8435fa81c5ca99b87db8c89132c9ec9623ac992bb6ac373a95894518f",
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-26T10:15:40.213Z",
+            "updatedAt": "2026-12-26T10:15:40.213Z"
           }
         ]
       }
@@ -2627,6 +2834,13 @@
   },
   "publishLog": [
     {
+      "id": "pub-my4a9rvf-2d5163",
+      "publishedAt": "2026-12-26T10:35:26.427Z",
+      "summary": "class 6 term 3 symmetry and fractions",
+      "gitCommitted": true,
+      "gitPushed": true
+    },
+    {
       "id": "pub-mxzy46xw-67fe74",
       "publishedAt": "2026-12-23T09:44:05.924Z",
       "summary": "Class 6 measurements Term 2",
@@ -2826,13 +3040,6 @@
       "id": "pub-mxkamz06-916f30",
       "publishedAt": "2026-12-12T10:50:18.678Z",
       "summary": "terms for 9th updated",
-      "gitCommitted": true,
-      "gitPushed": true
-    },
-    {
-      "id": "pub-mxk9ejg4-f89152",
-      "publishedAt": "2026-12-12T10:15:45.652Z",
-      "summary": "Published latest content snapshot.",
       "gitCommitted": true,
       "gitPushed": true
     }
