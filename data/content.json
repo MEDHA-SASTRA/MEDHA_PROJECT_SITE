@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-26T10:35:38.575Z",
-  "publishedAt": "2026-12-26T10:35:38.575Z",
+  "updatedAt": "2026-12-26T10:35:43.532Z",
+  "publishedAt": "2026-12-26T10:35:43.532Z",
   "hasUnpublishedChanges": false,
   "classes": [
     {
@@ -2834,8 +2834,8 @@
   },
   "publishLog": [
     {
-      "id": "pub-my4aa18v-10cdcf",
-      "publishedAt": "2026-12-26T10:35:38.575Z",
+      "id": "pub-my4aa52k-c02e40",
+      "publishedAt": "2026-12-26T10:35:43.532Z",
       "summary": "class 6 term 3 symmetry and fractions",
       "gitCommitted": true,
       "gitPushed": true
