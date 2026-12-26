@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-26T10:35:43.532Z",
-  "publishedAt": "2026-12-26T10:35:43.532Z",
+  "updatedAt": "2026-12-26T14:43:06.789Z",
+  "publishedAt": "2026-12-26T14:43:06.789Z",
   "hasUnpublishedChanges": false,
   "classes": [
     {
@@ -1594,7 +1594,23 @@
             "updatedAt": "2026-12-26T10:21:02.299Z"
           }
         ],
-        "medium": [],
+        "medium": [
+          {
+            "id": "gman-my4hxol8-fc2a20",
+            "title": "Class6 T3 Fractions L2 V1 Manual.docx",
+            "description": "",
+            "url": "manuals/Class_6/Term_3/Chapter_1/Medium/en/class6_t3_fractions_l2_v1_manual-docx_d51f15.pdf",
+            "language": "en",
+            "difficultyLevel": "medium",
+            "storage": "local",
+            "sizeBytes": 1304510,
+            "sha256": "d51f1547c3e1e29d610fb2deb04c96875dcd07e0737003b595f307868d72cc0f",
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-26T14:09:59.228Z",
+            "updatedAt": "2026-12-26T14:09:59.228Z"
+          }
+        ],
         "high": [
           {
             "id": "gman-my4a76pf-4627ea",
@@ -1640,6 +1656,19 @@
             "language": "en",
             "migratedFromBlob": true,
             "sha256": "3fcb9c0bae35215c73a9311d89381df0e5dac8d7bb9bfe1b8394b643dbf6c35f"
+          },
+          {
+            "id": "vid-my4idocn-fa6d59",
+            "title": "Integers On The Number Line",
+            "language": "ta",
+            "url": "src/Videos/Class_6/Term_3/Chapter_2/Low/ta/class6_t3_integers_l1_tamil_03b258.mp4",
+            "storage": "local",
+            "migratedFromBlob": false,
+            "sizeBytes": 4806968,
+            "sha256": "03b2587c1283f1b441ece602bdbec3566691db7cb1f70c430eb1cb7b48e48bf0",
+            "order": 2,
+            "status": "published",
+            "uploadedAt": "2026-12-26T14:22:25.414Z"
           }
         ],
         "medium": [
@@ -1655,6 +1684,19 @@
             "language": "en",
             "migratedFromBlob": true,
             "sha256": "e87811b647e6d732292662cc85f678a81cf908fb059caaa7d5efbcf01bc1e737"
+          },
+          {
+            "id": "vid-my4ilnvx-647e1f",
+            "title": "Comparing and Ordering integers",
+            "language": "ta",
+            "url": "src/Videos/Class_6/Term_3/Chapter_2/Medium/ta/class6_t3_integers_l2_tamil_e47328.mp4",
+            "storage": "local",
+            "migratedFromBlob": false,
+            "sizeBytes": 5809601,
+            "sha256": "e473289b6856b5986abaad15858918ec73b1b2497ec80b6afaf286f4dd1c946a",
+            "order": 2,
+            "status": "published",
+            "uploadedAt": "2026-12-26T14:28:38.061Z"
           }
         ],
         "high": [
@@ -1670,6 +1712,72 @@
             "language": "en",
             "migratedFromBlob": true,
             "sha256": "c436a7ee80aa71b11465405cb32126b82e6c090add955bf3accbfb38ec76467b"
+          },
+          {
+            "id": "vid-my4iswrn-9ef464",
+            "title": "Class6 T3 Integers L3 Tamil",
+            "language": "ta",
+            "url": "src/Videos/Class_6/Term_3/Chapter_2/High/ta/class6_t3_integers_l3_tamil_87ea04.mp4",
+            "storage": "local",
+            "migratedFromBlob": false,
+            "sizeBytes": 4386737,
+            "sha256": "87ea0412a76672697e4b2c548d989351733845337f5499f7bb41eb06dd96dc3c",
+            "order": 2,
+            "status": "published",
+            "uploadedAt": "2026-12-26T14:34:16.163Z"
+          }
+        ]
+      },
+      "levelManuals": {
+        "low": [
+          {
+            "id": "gman-my4ieqer-82fe2b",
+            "title": "Integers On The Number Line",
+            "description": "",
+            "url": "manuals/Class_6/Term_3/Chapter_2/Easy/en/class6_t3_integers_l1_manual-docx_df9356.pdf",
+            "language": "en",
+            "difficultyLevel": "low",
+            "storage": "local",
+            "sizeBytes": 393008,
+            "sha256": "df9356d433695f2c462269954f074c4b800bb91c2c4d70a263b5aa7baf808e5e",
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-26T14:23:14.738Z",
+            "updatedAt": "2026-12-26T14:23:14.738Z"
+          }
+        ],
+        "medium": [
+          {
+            "id": "gman-my4ilxad-47b0fc",
+            "title": "Comparing and Ordering integers",
+            "description": "",
+            "url": "manuals/Class_6/Term_3/Chapter_2/Medium/en/class6_t3_integers_l2_manual-docx_e7ed7c.pdf",
+            "language": "en",
+            "difficultyLevel": "medium",
+            "storage": "local",
+            "sizeBytes": 513001,
+            "sha256": "e7ed7caa66ebb2c94706565bfb9ffce0deecab7c1618d5d27b0bbdd2eaa36be6",
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-26T14:28:50.245Z",
+            "updatedAt": "2026-12-26T14:28:50.245Z"
+          }
+        ],
+        "high": [
+          {
+            "id": "gman-my4itity-a21eba",
+            "title": "Integers Manual",
+            "description": "",
+            "url": "manuals/Class_6/Term_3/Chapter_2/High/en/class6_t3_integers_l3_manual-docx_ff2346.pdf",
+            "language": "en",
+            "difficultyLevel": "high",
+            "storage": "local",
+            "sizeBytes": 2997337,
+            "sha256": "ff23465c5b3fda0e9045bf414a2ad00bd206c18dba50f1918f41551fcd7f1b4f",
+            "order": 1,
+            "status": "published",
+            "uploadedAt": "2026-12-26T14:34:44.758Z",
+            "updatedAt": "2026-12-26T14:34:44.758Z"
           }
         ]
       }
@@ -2834,9 +2942,9 @@
   },
   "publishLog": [
     {
-      "id": "pub-my4aa52k-c02e40",
-      "publishedAt": "2026-12-26T10:35:43.532Z",
-      "summary": "class 6 term 3 symmetry and fractions",
+      "id": "pub-my4j4a79-b85bf3",
+      "publishedAt": "2026-12-26T14:43:06.789Z",
+      "summary": "Class 6 Term 3 fractions and integers",
       "gitCommitted": true,
       "gitPushed": true
     },
