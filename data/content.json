@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-26T10:35:29.085Z",
-  "publishedAt": "2026-12-26T10:35:29.085Z",
+  "updatedAt": "2026-12-26T10:35:31.013Z",
+  "publishedAt": "2026-12-26T10:35:31.013Z",
   "hasUnpublishedChanges": false,
   "classes": [
     {
@@ -2834,6 +2834,13 @@
   },
   "publishLog": [
     {
+      "id": "pub-my4a9vet-61bceb",
+      "publishedAt": "2026-12-26T10:35:31.013Z",
+      "summary": "class 6 term 3 symmetry and fractions",
+      "gitCommitted": true,
+      "gitPushed": true
+    },
+    {
       "id": "pub-my4a9tx9-703d8d",
       "publishedAt": "2026-12-26T10:35:29.085Z",
       "summary": "class 6 term 3 symmetry and fractions",
@@ -3033,13 +3040,6 @@
       "id": "pub-mxloso6l-9b9016",
       "publishedAt": "2026-12-13T10:14:25.389Z",
       "summary": "test class deleted",
-      "gitCommitted": true,
-      "gitPushed": true
-    },
-    {
-      "id": "pub-mxlop3kc-cf3004",
-      "publishedAt": "2026-12-13T10:11:38.700Z",
-      "summary": "test class added",
       "gitCommitted": true,
       "gitPushed": true
     }
